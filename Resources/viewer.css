@@ -1,0 +1,158 @@
+:root {
+    color-scheme: light dark;
+}
+
+html {
+    background: #fcfcfb;
+    color: #22262b;
+}
+
+body {
+    margin: 0;
+    padding: 36px 28px 64px;
+}
+
+.markdown-body {
+    box-sizing: border-box;
+    max-width: 720px;
+    margin: 0 auto;
+    font: 16px/1.75 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+}
+
+h1, h2, h3, h4, h5, h6 {
+    line-height: 1.35;
+    margin: 1.6em 0 0.55em;
+}
+
+h1 { font-size: 1.75em; }
+h2 { font-size: 1.45em; }
+h3 { font-size: 1.2em; }
+h4, h5, h6 { font-size: 1em; }
+
+p, ul, ol, blockquote, pre, table {
+    margin: 0.8em 0;
+}
+
+a {
+    color: #2456c9;
+    text-decoration-thickness: 0.08em;
+    text-underline-offset: 0.15em;
+}
+
+img {
+    max-width: 100%;
+    height: auto;
+}
+
+hr {
+    border: 0;
+    border-top: 1px solid #ecedee;
+    margin: 2em 0;
+}
+
+blockquote {
+    margin-left: 0;
+    padding-left: 1em;
+    border-left: 3px solid #ecedee;
+    color: #646b74;
+}
+
+code {
+    font: 0.9em ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: #ecedee;
+    border-radius: 4px;
+    padding: 0.15em 0.3em;
+}
+
+pre {
+    overflow-x: auto;
+    background: #ecedee;
+    border-radius: 8px;
+    padding: 0.9em 1em;
+}
+
+pre code {
+    background: transparent;
+    padding: 0;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.95em;
+}
+
+th, td {
+    border: 1px solid #d8dadd;
+    padding: 0.4em 0.65em;
+    text-align: left;
+}
+
+th {
+    background: #f3f4f5;
+}
+
+del {
+    opacity: 0.75;
+}
+
+li:has(> input[type="checkbox"]:first-child) {
+    list-style: none;
+    margin-left: -1.25em;
+}
+
+li > input[type="checkbox"]:first-child {
+    margin-right: 0.45em;
+    vertical-align: -0.08em;
+}
+
+.footnote-ref,
+.footnote-backref {
+    text-decoration: none;
+}
+
+.footnotes {
+    border-top: 1px solid #ecedee;
+    color: #646b74;
+    font-size: 0.9em;
+    margin-top: 2em;
+    padding-top: 0.5em;
+}
+
+@media (prefers-color-scheme: dark) {
+    html {
+        background: #17191c;
+        color: #d9dce0;
+    }
+
+    a {
+        color: #8ab0ff;
+    }
+
+    blockquote {
+        border-left-color: #262a2f;
+        color: #9299a3;
+    }
+
+    code, pre {
+        background: #262a2f;
+    }
+
+    hr, .footnotes {
+        border-top-color: #262a2f;
+    }
+
+    th, td {
+        border-color: #383d44;
+    }
+
+    th {
+        background: #202429;
+    }
+
+    .footnotes {
+        color: #9299a3;
+    }
+}

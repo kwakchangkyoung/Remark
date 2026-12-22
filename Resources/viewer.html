@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-{{NONCE}}'; style-src 'nonce-{{NONCE}}'; img-src remark: data:; base-uri 'none'; form-action 'none'">
+<title>Remark</title>
+<style nonce="{{NONCE}}">
+{{CSS}}
+</style>
+</head>
+<body>
+<main id="content" class="markdown-body">
+{{BODY_HTML}}
+</main>
+<script nonce="{{NONCE}}">
+{{JS}}
+</script>
+</body>
+</html>
