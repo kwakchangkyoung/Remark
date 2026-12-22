@@ -24,6 +24,7 @@ cp "$ROOT_DIR/Resources/viewer-base.css" "$RESOURCES_DIR/viewer-base.css"
 cp "$ROOT_DIR/Resources/viewer-blocks.css" "$RESOURCES_DIR/viewer-blocks.css"
 cp "$ROOT_DIR/Resources/viewer-extra.css" "$RESOURCES_DIR/viewer-extra.css"
 cp "$ROOT_DIR/Resources/viewer.js" "$RESOURCES_DIR/viewer.js"
+cp "$ROOT_DIR/Resources/viewer-update.js" "$RESOURCES_DIR/viewer-update.js"
 
 cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

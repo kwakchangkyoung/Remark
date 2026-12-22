@@ -1,50 +1,5 @@
 import AppKit
-import OSLog
 import WebKit
-
-private enum PerformanceLog {
-    private static let log = OSLog(subsystem: "app.remark.Remark", category: "performance")
-
-    static func emit(_ message: String) {
-        FileHandle.standardOutput.write(Data((message + "\n").utf8))
-        os_log("%{public}@", log: log, type: .info, message)
-    }
-}
-
-private enum ProcessStartClock {
-    static let processStartDate: Date = kernelProcessStartDate() ?? Date()
-
-    static func millisecondsSinceProcessStart() -> Int {
-        let milliseconds = Date().timeIntervalSince(processStartDate) * 1000
-        return Int(max(0, milliseconds).rounded())
-    }
-
-    private static func kernelProcessStartDate() -> Date? {
-        var mib = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
-        var info = kinfo_proc()
-        var size = MemoryLayout<kinfo_proc>.size
-        let result = sysctl(&mib, UInt32(mib.count), &info, &size, nil, 0)
-        guard result == 0 else {
-            return nil
-        }
-
-        let startTime = info.kp_proc.p_starttime
-        let seconds = TimeInterval(startTime.tv_sec) + TimeInterval(startTime.tv_usec) / 1_000_000
-        return Date(timeIntervalSince1970: seconds)
-    }
-}
-
-private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
-    weak var delegate: (any WKScriptMessageHandler)?
-
-    init(delegate: any WKScriptMessageHandler) {
-        self.delegate = delegate
-    }
-
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        delegate?.userContentController(userContentController, didReceive: message)
-    }
-}
 
 private final class ViewerWebView: WKWebView {
     var onDropMarkdown: ((URL) -> Void)?
@@ -95,6 +50,7 @@ private final class ViewerWebView: WKWebView {
 @MainActor
 final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     private static let readyMessageName = "viewerReady"
+    private static let updateMessageName = "viewerUpdated"
     private static var hasLoggedFirstPaint = false
 
     let documentURL: URL
@@ -104,6 +60,10 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
     private let webView: ViewerWebView
     private let pageSchemeHandler: PageSchemeHandler
     private var renderTask: Task<Void, Never>?
+    private var updateTask: Task<Void, Never>?
+    private var fileWatcher: FileWatcher?
+    private let documentDataCache = DocumentDataCache()
+    private var updateStartedAt: Date?
 
     required init?(coder: NSCoder) {
         fatalError("Interface Builder는 사용하지 않습니다.")
@@ -115,8 +75,15 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
 
         let schemeHandler = PageSchemeHandler(documentURL: documentURL)
         self.pageSchemeHandler = schemeHandler
+        let documentDataCache = documentDataCache
         let renderTask = Task.detached(priority: .userInitiated) { [schemeHandler, documentURL] in
-            let pageHTML = Self.makePageHTML(documentURL: documentURL)
+            let pageHTML: String
+            if let rendered = DocumentRenderer.makeRenderedDocument(documentURL: documentURL) {
+                documentDataCache.seed(rendered.data)
+                pageHTML = rendered.completeHTML
+            } else {
+                pageHTML = PageSchemeHandler.makeErrorHTML(message: "\(documentURL.path): 문서를 읽을 수 없습니다.")
+            }
             schemeHandler.finishDocument(html: pageHTML)
         }
 
@@ -146,6 +113,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
             self?.openMarkdown(url)
         }
         userContentController.add(WeakScriptMessageHandler(delegate: self), name: Self.readyMessageName)
+        userContentController.add(WeakScriptMessageHandler(delegate: self), name: Self.updateMessageName)
 
         webView.load(URLRequest(url: PageSchemeHandler.documentPageURL(for: documentURL)))
 
@@ -161,6 +129,8 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
 
     func windowWillClose(_ notification: Notification) {
         renderTask?.cancel()
+        updateTask?.cancel()
+        fileWatcher?.cancel()
         onClose?()
     }
 
@@ -196,7 +166,14 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.name == Self.readyMessageName, message.frameInfo.isMainFrame else {
+        guard message.frameInfo.isMainFrame else {
+            return
+        }
+        if message.name == Self.updateMessageName {
+            handleUpdateMessage(message)
+            return
+        }
+        guard message.name == Self.readyMessageName else {
             return
         }
 
@@ -207,6 +184,8 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
                 self?.window?.representedURL = representedURL
             }
         }
+        startWatchingFile()
+        installLiveTestScrollIfNeeded()
         guard !Self.hasLoggedFirstPaint else {
             return
         }
@@ -214,7 +193,6 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
 
         let milliseconds = ProcessStartClock.millisecondsSinceProcessStart()
         PerformanceLog.emit("[remark] first-paint \(milliseconds)ms (process start → ready)")
-
         var highlightSupport = false
         if let body = message.body as? [String: Any], let value = body["highlightSupport"] as? Bool {
             highlightSupport = value
@@ -222,22 +200,72 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
         PerformanceLog.emit("[remark] highlight-api supported=\(highlightSupport ? "yes" : "no")")
     }
 
-    private nonisolated static func makePageHTML(documentURL: URL) -> String {
-        do {
-            let data = try Data(contentsOf: documentURL)
-            guard let markdown = String(data: data, encoding: .utf8) else {
-                throw DocumentLoadError.invalidUTF8
+    private func startWatchingFile() {
+        guard fileWatcher == nil else {
+            return
+        }
+        let watcher = FileWatcher(url: documentURL) { [weak self] _, firstEventDate in
+            Task { @MainActor [weak self] in
+                self?.handleFileEvent(at: firstEventDate)
             }
+        }
+        fileWatcher = watcher
+        watcher.start()
+    }
 
-            let started = DispatchTime.now()
-            let bodyHTML = MarkdownRenderer.renderHTML(from: markdown)
-            let elapsedNanoseconds = DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds
-            let elapsedMilliseconds = Int(elapsedNanoseconds / 1_000_000)
-            PerformanceLog.emit("[remark] render \(elapsedMilliseconds)ms (markdown → html)")
+    private func handleFileEvent(at firstEventDate: Date) {
+        updateTask?.cancel()
+        let cache = documentDataCache
+        let documentURL = documentURL
+        updateTask = Task.detached(priority: .userInitiated) { [weak self] in
+            guard let rendered = await DocumentRenderer.makeUpdatedDocument(documentURL: documentURL),
+                  cache.replaceIfChanged(rendered.data),
+                  let self else {
+                return
+            }
+            await self.applyRenderedUpdate(rendered, firstEventDate: firstEventDate)
+        }
+    }
 
-            return try PageSchemeHandler.makeCompleteHTML(bodyHTML: bodyHTML)
-        } catch {
-            return PageSchemeHandler.makeErrorHTML(message: "\(documentURL.path): \(error.localizedDescription)")
+    private func applyRenderedUpdate(_ rendered: RenderedDocument, firstEventDate: Date) {
+        updateStartedAt = firstEventDate
+        webView.callAsyncJavaScript(
+            "return window.remarkViewer.update(bodyHTML, frontMatterHTML);",
+            arguments: ["bodyHTML": rendered.bodyHTML, "frontMatterHTML": rendered.frontMatterHTML ?? ""],
+            in: nil,
+            in: .page
+        ) { result in
+            if case .failure(let error) = result {
+                PerformanceLog.emit("[remark] update-js-error \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func handleUpdateMessage(_ message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any], let updateStartedAt else {
+            return
+        }
+        let elapsed = Int((Date().timeIntervalSince(updateStartedAt) * 1000).rounded())
+        let reused = body["reused"] as? Int ?? 0
+        let inserted = body["inserted"] as? Int ?? 0
+        let removed = body["removed"] as? Int ?? 0
+        let anchorDelta = body["anchorDelta"] as? Double ?? 0
+        PerformanceLog.emit("[remark] update \(elapsed)ms (file event → dom applied) reused=\(reused) inserted=\(inserted) removed=\(removed) anchorDelta=\(anchorDelta)px")
+        self.updateStartedAt = nil
+    }
+
+    private func installLiveTestScrollIfNeeded() {
+        guard ProcessInfo.processInfo.environment["REMARK_LIVE_SCROLL"] != nil else {
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(300)) { [weak self] in
+            self?.webView.callAsyncJavaScript(
+                "window.scrollTo(0, document.body.scrollHeight * 0.55); return true;",
+                arguments: [:],
+                in: nil,
+                in: .page
+            ) { _ in
+            }
         }
     }
 
@@ -263,10 +291,3 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
     }
 }
 
-private enum DocumentLoadError: LocalizedError {
-    case invalidUTF8
-
-    var errorDescription: String? {
-        "UTF-8로 읽을 수 없습니다."
-    }
-}

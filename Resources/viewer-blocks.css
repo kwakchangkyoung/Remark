@@ -5,8 +5,7 @@
 
 blockquote.alert {
     padding: 0.8em 1em;
-    border: 1px solid var(--alert-accent);
-    border-left-width: 4px;
+    border: 1px solid var(--border);
     border-radius: 10px;
     background: var(--alert-soft);
     color: var(--text);

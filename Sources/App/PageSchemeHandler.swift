@@ -74,7 +74,9 @@ final class PageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendable
         let css = try ["viewer-base", "viewer-blocks", "viewer-extra"]
             .map { try resourceString(named: $0, extension: "css", bundle: bundle) }
             .joined(separator: "\n")
-        let javascript = try resourceString(named: "viewer", extension: "js", bundle: bundle)
+        let javascript = try ["viewer-update", "viewer"]
+            .map { try resourceString(named: $0, extension: "js", bundle: bundle) }
+            .joined(separator: "\n")
         let nonce = makeNonce()
 
         return template

@@ -63,7 +63,11 @@
 
     function transformAlerts(root) {
         var scope = root || document;
-        scope.querySelectorAll('blockquote').forEach(function (blockquote) {
+        var blockquotes = Array.prototype.slice.call(scope.querySelectorAll('blockquote'));
+        if (scope.nodeType === 1 && scope.tagName === 'BLOCKQUOTE') {
+            blockquotes.unshift(scope);
+        }
+        blockquotes.forEach(function (blockquote) {
             if (blockquote.classList.contains('alert')) {
                 return;
             }
@@ -95,6 +99,9 @@
     }
 
     function postReady() {
+        if (window.remarkViewerUpdate) {
+            window.remarkViewerUpdate.captureInitial();
+        }
         transformAlerts(document);
         window.webkit.messageHandlers.viewerReady.postMessage({
             highlightSupport: hasHighlightAPI()
@@ -102,7 +109,8 @@
     }
 
     window.remarkViewer = Object.freeze({
-        transformAlerts: transformAlerts
+        transformAlerts: transformAlerts,
+        update: window.remarkViewerUpdate ? window.remarkViewerUpdate.update : function () {}
     });
 
     if (document.readyState === 'loading') {

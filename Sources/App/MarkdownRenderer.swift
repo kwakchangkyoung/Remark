@@ -3,9 +3,13 @@ import Foundation
 
 enum MarkdownRenderer {
     static func renderHTML(from markdown: String) -> String {
+        let parts = renderParts(from: markdown)
+        return (parts.frontMatterHTML ?? "") + parts.bodyHTML
+    }
+
+    static func renderParts(from markdown: String) -> (bodyHTML: String, frontMatterHTML: String?) {
         let parts = splitFrontMatter(markdown)
-        let bodyHTML = renderGFMHTML(parts.markdown)
-        return (parts.frontMatterHTML ?? "") + bodyHTML
+        return (renderGFMHTML(parts.markdown), parts.frontMatterHTML)
     }
 
     private static func renderGFMHTML(_ markdown: String) -> String {
