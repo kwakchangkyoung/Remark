@@ -142,3 +142,60 @@
         background: rgba(217, 220, 224, 0.035);
     }
 }
+
+.diff-added {
+    box-shadow: inset 3px 0 0 var(--change-bar, #8C9A00);
+}
+
+.diff-modified {
+    box-shadow: inset 3px 0 0 var(--change-bar, #8C9A00);
+    background-image: linear-gradient(var(--change-bar, #8C9A00) 45%, transparent 45%);
+    background-size: 1px 7px;
+    background-repeat: repeat-y;
+}
+
+::highlight(remark-change) {
+    background-color: rgba(214, 232, 92, 0.45);
+}
+
+.diff-deletion-toggle {
+    display: block;
+    border: 0;
+    border-top: 1px solid var(--change-bar, #8C9A00);
+    padding: 0.15em 0;
+    color: var(--secondary);
+    background: transparent;
+    font-size: 0.82em;
+}
+
+.diff-deleted-content {
+    opacity: 0.48;
+}
+
+#diff-bar {
+    position: fixed;
+    z-index: 20;
+    right: 18px;
+    bottom: 18px;
+    display: flex;
+    gap: 0.45em;
+    align-items: center;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0.3em 0.55em;
+    background: var(--background);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
+    font-size: 0.82em;
+}
+
+#diff-bar button {
+    border: 0;
+    border-radius: 999px;
+    padding: 0.15em 0.5em;
+    color: var(--text);
+    background: var(--code-background);
+}
+
+@media (prefers-color-scheme: dark) {
+    .diff-added, .diff-modified { --change-bar: #C5D64A; }
+}

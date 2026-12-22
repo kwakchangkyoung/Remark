@@ -5,6 +5,7 @@ final class FileWatcher: @unchecked Sendable {
     private let queue = DispatchQueue(label: "app.remark.Remark.file-watcher")
     private let onEvent: (URL, Date) -> Void
     private var source: (any DispatchSourceFileSystemObject)?
+    private var parentSource: (any DispatchSourceFileSystemObject)?
     private var fileDescriptor: Int32 = -1
     private var watchedDevice: dev_t = 0
     private var watchedInode: ino_t = 0
@@ -34,6 +35,8 @@ final class FileWatcher: @unchecked Sendable {
             self.isCancelled = true
             self.pendingWorkItem?.cancel()
             self.closeSource()
+            self.parentSource?.cancel()
+            self.parentSource = nil
         }
     }
 
@@ -84,7 +87,7 @@ final class FileWatcher: @unchecked Sendable {
         }
 
         let data = source.data
-        if data.contains([.delete, .rename, .revoke]) || pathWasReplaced() {
+        if data.contains([.delete, .rename, .revoke]) || pathWasReplaced() || !FileManager.default.fileExists(atPath: url.path) {
             noteEvent()
             closeSource()
             reopenDeadline = Date().addingTimeInterval(1)
@@ -100,6 +103,37 @@ final class FileWatcher: @unchecked Sendable {
             return false
         }
         return pathInfo.st_dev != watchedDevice || pathInfo.st_ino != watchedInode
+    }
+
+    private func watchParentDirectory() {
+        guard parentSource == nil else {
+            return
+        }
+        let directory = url.deletingLastPathComponent()
+        let descriptor = open(directory.path, O_EVTONLY)
+        guard descriptor >= 0 else {
+            return
+        }
+        let parent = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: descriptor,
+            eventMask: [.write, .rename, .delete],
+            queue: queue
+        )
+        parent.setEventHandler { [weak self] in
+            guard let self, FileManager.default.fileExists(atPath: self.url.path) else {
+                return
+            }
+            self.parentSource?.cancel()
+            self.parentSource = nil
+            self.reopenDeadline = Date().addingTimeInterval(1)
+            self.openFile()
+            self.noteEvent()
+        }
+        parent.setCancelHandler {
+            close(descriptor)
+        }
+        parentSource = parent
+        parent.resume()
     }
 
     private func noteEvent() {
@@ -132,7 +166,11 @@ final class FileWatcher: @unchecked Sendable {
                 return
             }
             self.isReopenScheduled = false
-            guard self.source == nil, let deadline = self.reopenDeadline, Date() < deadline else {
+            guard self.source == nil, let deadline = self.reopenDeadline else {
+                return
+            }
+            guard Date() < deadline else {
+                self.watchParentDirectory()
                 return
             }
             self.openFile()

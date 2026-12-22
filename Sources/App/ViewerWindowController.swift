@@ -250,7 +250,12 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
         let inserted = body["inserted"] as? Int ?? 0
         let removed = body["removed"] as? Int ?? 0
         let anchorDelta = body["anchorDelta"] as? Double ?? 0
-        PerformanceLog.emit("[remark] update \(elapsed)ms (file event → dom applied) reused=\(reused) inserted=\(inserted) removed=\(removed) anchorDelta=\(anchorDelta)px")
+        let added = body["added"] as? Int ?? 0
+        let modified = body["modified"] as? Int ?? 0
+        let diffRemoved = body["removed"] as? Int ?? 0
+        let places = body["places"] as? Int ?? 0
+        let diff = body["diff"] as? Double ?? 0
+        PerformanceLog.emit("[remark] update \(elapsed)ms (file event → dom applied) reused=\(reused) inserted=\(inserted) removed=\(removed) anchorDelta=\(anchorDelta)px changes added=\(added) modified=\(modified) removed=\(diffRemoved) places=\(places) diff=\(diff)ms")
         self.updateStartedAt = nil
     }
 

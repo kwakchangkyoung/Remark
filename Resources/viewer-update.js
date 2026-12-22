@@ -100,13 +100,18 @@
         var content = document.getElementById('content');
         entries = [];
         frontMatterHTML = '';
+        var initialBodyHTML = '';
         Array.prototype.forEach.call(content.children, function (child) {
             if (child.classList && child.classList.contains('front-matter')) {
                 frontMatterHTML = canonicalHTML(child.outerHTML);
             } else {
                 entries.push({ node: child, key: normalizedHTML(child) });
+                initialBodyHTML += child.outerHTML;
             }
         });
+        if (root.remarkDiff) {
+            root.remarkDiff.setBaseline(initialBodyHTML);
+        }
     }
 
     function copySourcePositions(target, source) {
@@ -219,11 +224,19 @@
         }
 
         entries = applied;
+        var diffStarted = performance.now();
+        var changeStats = root.remarkDiff ? root.remarkDiff.apply(bodyHTML || '') : { added: 0, modified: 0, removed: 0, places: 0 };
+        changeStats.diffMilliseconds = Math.round((performance.now() - diffStarted) * 100) / 100;
         var stats = {
             reused: result.matches.length,
             inserted: result.inserted.length,
             removed: result.removed.length,
-            anchorDelta: 0
+            anchorDelta: 0,
+            added: changeStats.added,
+            modified: changeStats.modified,
+            removed: changeStats.removed,
+            places: changeStats.places,
+            diff: changeStats.diffMilliseconds
         };
         var correctAnchor = function (attempt) {
             if (anchor && anchor.node) {
@@ -248,6 +261,9 @@
     root.remarkViewerUpdate = {
         captureInitial: captureInitial,
         matchBlocks: matchBlocks,
-        update: update
+        update: update,
+        confirmChanges: function () {
+            if (root.remarkDiff) root.remarkDiff.confirmChanges();
+        }
     };
 }(typeof window !== 'undefined' ? window : globalThis));
