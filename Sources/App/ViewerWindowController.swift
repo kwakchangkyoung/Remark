@@ -290,4 +290,3 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
         return URL(fileURLWithPath: url.path).standardizedFileURL
     }
 }
-
