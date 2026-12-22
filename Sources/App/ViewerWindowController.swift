@@ -1,56 +1,11 @@
 import AppKit
 import WebKit
 
-private final class ViewerWebView: WKWebView {
-    var onDropMarkdown: ((URL) -> Void)?
-
-    override init(frame frameRect: CGRect, configuration: WKWebViewConfiguration) {
-        super.init(frame: frameRect, configuration: configuration)
-        registerForDraggedTypes([.fileURL])
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("Interface Builder는 사용하지 않습니다.")
-    }
-
-    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        droppedMarkdownURL(from: sender) == nil ? [] : .copy
-    }
-
-    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        droppedMarkdownURL(from: sender) == nil ? [] : .copy
-    }
-
-    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        guard let url = droppedMarkdownURL(from: sender) else {
-            return false
-        }
-        onDropMarkdown?(url)
-        return true
-    }
-
-    private func droppedMarkdownURL(from sender: any NSDraggingInfo) -> URL? {
-        guard let objects = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: nil) else {
-            return nil
-        }
-
-        for case let item as NSURL in objects {
-            guard item.isFileURL, let path = item.path else {
-                continue
-            }
-            let url = URL(fileURLWithPath: path)
-            if ["md", "markdown"].contains(url.pathExtension.lowercased()) {
-                return url
-            }
-        }
-        return nil
-    }
-}
-
 @MainActor
 final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     private static let readyMessageName = "viewerReady"
     private static let updateMessageName = "viewerUpdated"
+    private static let debugMessageName = "viewerDebug"
     private static var hasLoggedFirstPaint = false
 
     let documentURL: URL
@@ -114,6 +69,13 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
         }
         userContentController.add(WeakScriptMessageHandler(delegate: self), name: Self.readyMessageName)
         userContentController.add(WeakScriptMessageHandler(delegate: self), name: Self.updateMessageName)
+        userContentController.add(WeakScriptMessageHandler(delegate: self), name: Self.debugMessageName)
+        let diffDebugEnabled = ProcessInfo.processInfo.environment["REMARK_DIFF_DEBUG"] != nil
+        userContentController.addUserScript(WKUserScript(
+            source: "window.__REMARK_DIFF_DEBUG = \(diffDebugEnabled);",
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        ))
 
         webView.load(URLRequest(url: PageSchemeHandler.documentPageURL(for: documentURL)))
 
@@ -171,6 +133,12 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
         }
         if message.name == Self.updateMessageName {
             handleUpdateMessage(message)
+            return
+        }
+        if message.name == Self.debugMessageName {
+            if ProcessInfo.processInfo.environment["REMARK_DIFF_DEBUG"] != nil {
+                PerformanceLog.emit("[remark] js-debug \(message.body)")
+            }
             return
         }
         guard message.name == Self.readyMessageName else {
@@ -236,7 +204,11 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
             in: .page
         ) { result in
             if case .failure(let error) = result {
-                PerformanceLog.emit("[remark] update-js-error \(error.localizedDescription)")
+                let userInfo = (error as NSError).userInfo
+                    .map { key, value in "\(key)=\(value)" }
+                    .sorted()
+                    .joined(separator: " | ")
+                PerformanceLog.emit("[remark] update-js-error \(error.localizedDescription) \(userInfo)")
             }
         }
     }
@@ -252,11 +224,21 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
         let anchorDelta = body["anchorDelta"] as? Double ?? 0
         let added = body["added"] as? Int ?? 0
         let modified = body["modified"] as? Int ?? 0
-        let diffRemoved = body["removed"] as? Int ?? 0
+        let diffRemoved = body["diffRemoved"] as? Int ?? 0
         let places = body["places"] as? Int ?? 0
         let diff = body["diff"] as? Double ?? 0
         PerformanceLog.emit("[remark] update \(elapsed)ms (file event → dom applied) reused=\(reused) inserted=\(inserted) removed=\(removed) anchorDelta=\(anchorDelta)px changes added=\(added) modified=\(modified) removed=\(diffRemoved) places=\(places) diff=\(diff)ms")
         self.updateStartedAt = nil
+        if ProcessInfo.processInfo.environment["REMARK_DIFF_DEBUG"] != nil,
+           ProcessInfo.processInfo.environment["REMARK_DIFF_AUTOCONFIRM"] != nil {
+            webView.callAsyncJavaScript(
+                "window.remarkViewerUpdate.confirmChanges(); return true;",
+                arguments: [:],
+                in: nil,
+                in: .page
+            ) { _ in
+            }
+        }
     }
 
     private func installLiveTestScrollIfNeeded() {

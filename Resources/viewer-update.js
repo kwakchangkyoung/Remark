@@ -142,6 +142,9 @@
     }
 
     function update(bodyHTML, newFrontMatterHTML) {
+        if (root.remarkDiff) {
+            root.remarkDiff.clearDecorations();
+        }
         var content = document.getElementById('content');
         var nextEntries = blockEntries(bodyHTML || '');
         var result = matchBlocks(entries.map(function (entry) { return entry.key; }), nextEntries.map(function (entry) { return entry.key; }));
@@ -234,27 +237,17 @@
             anchorDelta: 0,
             added: changeStats.added,
             modified: changeStats.modified,
-            removed: changeStats.removed,
+            diffRemoved: changeStats.removed,
             places: changeStats.places,
             diff: changeStats.diffMilliseconds
         };
-        var correctAnchor = function (attempt) {
-            if (anchor && anchor.node) {
-                window.scrollBy(0, anchor.node.getBoundingClientRect().top - anchor.top);
-            }
-            requestAnimationFrame(function () {
-                var delta = anchor && anchor.node ? anchor.node.getBoundingClientRect().top - anchor.top : 0;
-                if (Math.abs(delta) > 0.5 && attempt < 3) {
-                    correctAnchor(attempt + 1);
-                    return;
-                }
-                stats.anchorDelta = Math.round(delta * 100) / 100;
-                window.webkit.messageHandlers.viewerUpdated.postMessage(stats);
-            });
-        };
-        requestAnimationFrame(function () {
-            correctAnchor(0);
-        });
+        if (anchor && anchor.node) {
+            var beforeCorrection = anchor.node.getBoundingClientRect().top - anchor.top;
+            window.scrollBy({ top: beforeCorrection, behavior: 'instant' });
+        }
+        var delta = anchor && anchor.node ? anchor.node.getBoundingClientRect().top - anchor.top : 0;
+        stats.anchorDelta = Math.round(delta * 100) / 100;
+        window.webkit.messageHandlers.viewerUpdated.postMessage(stats);
         return stats;
     }
 

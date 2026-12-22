@@ -110,7 +110,9 @@
 
     window.remarkViewer = Object.freeze({
         transformAlerts: transformAlerts,
-        update: window.remarkViewerUpdate ? window.remarkViewerUpdate.update : function () {}
+        update: function (bodyHTML, frontMatterHTML) {
+            return window.remarkViewerUpdate ? window.remarkViewerUpdate.update(bodyHTML, frontMatterHTML) : undefined;
+        }
     });
 
     if (document.readyState === 'loading') {
