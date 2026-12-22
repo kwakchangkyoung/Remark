@@ -12,7 +12,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
     var onClose: (() -> Void)?
 
     private let openMarkdown: (URL) -> Void
-    private let webView: ViewerWebView
+    let webView: ViewerWebView
     private let pageSchemeHandler: PageSchemeHandler
     private var renderTask: Task<Void, Never>?
     private var updateTask: Task<Void, Never>?
@@ -48,6 +48,10 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
         configuration.setURLSchemeHandler(schemeHandler, forURLScheme: PageSchemeHandler.scheme)
 
         let webView = ViewerWebView(frame: .zero, configuration: configuration)
+        let storedZoom = UserDefaults.standard.double(forKey: "remark.pageZoom")
+        if storedZoom > 0 {
+            webView.pageZoom = storedZoom
+        }
         self.webView = webView
 
         let window = NSWindow(
@@ -71,8 +75,9 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
         userContentController.add(WeakScriptMessageHandler(delegate: self), name: Self.updateMessageName)
         userContentController.add(WeakScriptMessageHandler(delegate: self), name: Self.debugMessageName)
         let diffDebugEnabled = ProcessInfo.processInfo.environment["REMARK_DIFF_DEBUG"] != nil
+        let tocVisible = UserDefaults.standard.bool(forKey: "remark.tableOfContentsVisible")
         userContentController.addUserScript(WKUserScript(
-            source: "window.__REMARK_DIFF_DEBUG = \(diffDebugEnabled);",
+            source: "window.__REMARK_DIFF_DEBUG = \(diffDebugEnabled); window.__REMARK_TOC_VISIBLE = \(tocVisible);",
             injectionTime: .atDocumentStart,
             forMainFrameOnly: true
         ))

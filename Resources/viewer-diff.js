@@ -92,6 +92,33 @@
         return current;
     }
 
+    function deletedHTMLFor(units) {
+        var groups = [];
+        units.forEach(function (unit) {
+            var last = groups[groups.length - 1];
+            if (last && last.type === unit.type) last.units.push(unit);
+            else groups.push({ type: unit.type, units: [unit] });
+        });
+        return groups.map(function (group) {
+            var html = group.units.map(function (unit) { return unit.key; }).join('');
+            if (group.type === 'tr/table') return '<table><tbody>' + html + '</tbody></table>';
+            if (group.type.indexOf('li/') === 0) return '<' + group.type.slice(3) + '>' + html + '</' + group.type.slice(3) + '>';
+            return html;
+        }).join('');
+    }
+
+    function addRowBar(unit, modified) {
+        if (unit.type !== 'tr/table' || !unit.table) return;
+        var rowRect = unit.node.getBoundingClientRect();
+        var tableRect = unit.table.getBoundingClientRect();
+        var bar = document.createElement('div');
+        bar.className = 'diff-decoration diff-row-bar ' + (modified ? 'diff-modified' : 'diff-added');
+        bar.style.top = (rowRect.top + window.scrollY) + 'px';
+        bar.style.left = (tableRect.left + window.scrollX - 16) + 'px';
+        bar.style.height = rowRect.height + 'px';
+        document.body.appendChild(bar);
+    }
+
     function markerFor(unit, count, html) {
         var marker;
         if (unit.type.indexOf('li/') === 0) {
@@ -128,12 +155,13 @@
         });
         applyPhase = 'diff-units';
         var diff = diffUnits(baselineUnits, nextUnits);
-        var highlight = null, ranges = [];
+        var highlight = null, ranges = [], rowBars = [];
         if (root.CSS && CSS.highlights) highlight = new Highlight();
         applyPhase = 'mark-modified';
         diff.modified.forEach(function (mod) {
             var unit = nextUnits[mod.newIndex];
             unit.node.classList.add('diff-modified');
+            rowBars.push({ unit: unit, modified: true });
             if (highlight) {
                 var tokenDiff = diffTokens(textForDiff(baselineUnits[mod.oldIndex]), textForDiff(unit));
                 applyPhase = 'token-ranges';
@@ -143,7 +171,10 @@
             }
         });
         applyPhase = 'mark-inserted';
-        diff.inserted.forEach(function (index) { nextUnits[index].node.classList.add('diff-added'); });
+        diff.inserted.forEach(function (index) {
+            nextUnits[index].node.classList.add('diff-added');
+            rowBars.push({ unit: nextUnits[index], modified: false });
+        });
         applyPhase = 'highlight-set';
         if (highlight && highlight.size) CSS.highlights.set('remark-change', highlight);
 
@@ -151,7 +182,7 @@
         var removalGroups = deletionPositions(diff, baselineUnits, nextUnits);
         removalGroups.forEach(function (group) {
             applyPhase = 'deletion-marker';
-            var htmlText = group.units.map(function (unit) { return unit.key; }).join('');
+            var htmlText = deletedHTMLFor(group.units);
             var marker = markerFor(group.units[0], group.units.length, htmlText);
             var content = document.getElementById('content');
             var anchor = group.afterNewIndex >= 0 && nextUnits[group.afterNewIndex] ? nextUnits[group.afterNewIndex].node : null;
@@ -188,6 +219,7 @@
                 debug('deletion-marker type=' + group.units[0].type + ' after-block=' + blockPosition + ' after-new-index=' + group.afterNewIndex);
             }
         });
+        rowBars.forEach(function (item) { addRowBar(item.unit, item.modified); });
         var places = countPlaces(diff, removalGroups);
         applyPhase = 'make-bar';
         makeBar(places);
@@ -202,6 +234,7 @@
     function scrollToChange(delta) {
         var targets = changeTargets();
         if (!targets.length) return;
+        debug('change-move delta=' + delta);
         changeIndex = (changeIndex + delta + targets.length) % targets.length;
         var top = targets[changeIndex].getBoundingClientRect().top + window.scrollY - 84;
         window.scrollTo({ top: top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -244,13 +277,16 @@
             var node = heading.nextElementSibling;
             var changed = heading.classList.contains('diff-added') || heading.classList.contains('diff-modified');
             while (node && (!/^H[1-6]$/.test(node.tagName) || Number(node.tagName[1]) > level) && node !== headings[index + 1]) {
-                if (node.matches && node.matches('.diff-added,.diff-modified,.diff-deletion')) changed = true;
+                if (
+                (node.matches && node.matches('.diff-added,.diff-modified,.diff-deletion')) ||
+                (node.querySelector && node.querySelector('.diff-added,.diff-modified,.diff-deletion'))
+            ) changed = true;
                 node = node.nextElementSibling;
             }
-            return { text: heading.textContent, changed: changed };
+            return { text: heading.textContent, level: level, changed: changed };
         });
     }
 
-    root.remarkDiff = { diffUnits: diffUnits, diffTokens: diffTokens, deletionPositions: deletionPositions, countPlaces: countPlaces, tokenRangeParts: tokenRangeParts, clearDecorations: clearDecorations, setBaseline: setBaseline, apply: apply, confirmChanges: confirmChanges, headingsWithChanges: headingsWithChanges };
+    root.remarkDiff = { diffUnits: diffUnits, diffTokens: diffTokens, deletionPositions: deletionPositions, deletedHTMLFor: deletedHTMLFor, countPlaces: countPlaces, tokenRangeParts: tokenRangeParts, clearDecorations: clearDecorations, setBaseline: setBaseline, apply: apply, confirmChanges: confirmChanges, scrollToChange: scrollToChange, headingsWithChanges: headingsWithChanges };
     if (typeof module !== 'undefined') module.exports = root.remarkDiff;
 }(typeof window !== 'undefined' ? window : globalThis));

@@ -78,16 +78,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             keyEquivalent: "q"
         )
 
+        func addActionItem(
+            to menu: NSMenu,
+            title: String,
+            action: Selector,
+            keyEquivalent: String,
+            modifiers: NSEvent.ModifierFlags = [.command]
+        ) {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
+            item.keyEquivalentModifierMask = modifiers
+            item.target = self
+            menu.addItem(item)
+        }
+
         let fileMenu = addSubmenu(title: "파일")
-        let openItem = NSMenuItem(title: "열기…", action: #selector(openDocument(_:)), keyEquivalent: "o")
-        openItem.target = self
-        fileMenu.addItem(openItem)
+        addActionItem(to: fileMenu, title: "열기…", action: #selector(openDocument(_:)), keyEquivalent: "o")
         fileMenu.addItem(NSMenuItem.separator())
         fileMenu.addItem(
             withTitle: "윈도우 닫기",
             action: #selector(NSWindow.performClose(_:)),
             keyEquivalent: "w"
         )
+
+        let editMenu = addSubmenu(title: "편집")
+        addActionItem(to: editMenu, title: "검색…", action: #selector(findInDocument(_:)), keyEquivalent: "f")
+        addActionItem(to: editMenu, title: "다음 일치", action: #selector(findNext(_:)), keyEquivalent: "g")
+        let previousFind = NSMenuItem(title: "이전 일치", action: #selector(findPrevious(_:)), keyEquivalent: "g")
+        previousFind.keyEquivalentModifierMask = [.command, .shift]
+        previousFind.target = self
+        editMenu.addItem(previousFind)
+
+        let viewMenu = addSubmenu(title: "보기")
+        addActionItem(
+            to: viewMenu,
+            title: "목차 토글",
+            action: #selector(toggleTableOfContents(_:)),
+            keyEquivalent: "s",
+            modifiers: [.command, .control]
+        )
+        viewMenu.addItem(NSMenuItem.separator())
+        let downArrow = String(UnicodeScalar(0xF701)!)
+        let upArrow = String(UnicodeScalar(0xF700)!)
+        addActionItem(
+            to: viewMenu,
+            title: "다음 변경",
+            action: #selector(nextChange(_:)),
+            keyEquivalent: downArrow,
+            modifiers: [.command, .option]
+        )
+        addActionItem(
+            to: viewMenu,
+            title: "이전 변경",
+            action: #selector(previousChange(_:)),
+            keyEquivalent: upArrow,
+            modifiers: [.command, .option]
+        )
+        addActionItem(to: viewMenu, title: "변경 확인", action: #selector(confirmChanges(_:)), keyEquivalent: "\r")
+        viewMenu.addItem(NSMenuItem.separator())
+        addActionItem(to: viewMenu, title: "확대", action: #selector(zoomIn(_:)), keyEquivalent: "+")
+        addActionItem(to: viewMenu, title: "축소", action: #selector(zoomOut(_:)), keyEquivalent: "-")
+        addActionItem(to: viewMenu, title: "기본 크기", action: #selector(resetZoom(_:)), keyEquivalent: "0")
 
         let windowMenu = addSubmenu(title: "윈도우")
         windowMenu.addItem(
@@ -102,6 +152,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         NSApp.windowsMenu = windowMenu
         NSApp.mainMenu = mainMenu
+    }
+
+    private func activeViewerController() -> ViewerWindowController? {
+        windowControllers.first { $0.window?.isKeyWindow == true } ?? windowControllers.first
+    }
+
+    @objc private func findInDocument(_ sender: Any?) {
+        activeViewerController()?.openSearch()
+    }
+
+    @objc private func findNext(_ sender: Any?) {
+        activeViewerController()?.moveSearchMatch(forward: true)
+    }
+
+    @objc private func findPrevious(_ sender: Any?) {
+        activeViewerController()?.moveSearchMatch(forward: false)
+    }
+
+    @objc private func toggleTableOfContents(_ sender: Any?) {
+        activeViewerController()?.toggleTableOfContents()
+    }
+
+    @objc private func nextChange(_ sender: Any?) {
+        activeViewerController()?.moveChange(forward: true)
+    }
+
+    @objc private func previousChange(_ sender: Any?) {
+        activeViewerController()?.moveChange(forward: false)
+    }
+
+    @objc private func confirmChanges(_ sender: Any?) {
+        activeViewerController()?.confirmChanges()
+    }
+
+    @objc private func zoomIn(_ sender: Any?) {
+        activeViewerController()?.zoomIn()
+    }
+
+    @objc private func zoomOut(_ sender: Any?) {
+        activeViewerController()?.zoomOut()
+    }
+
+    @objc private func resetZoom(_ sender: Any?) {
+        activeViewerController()?.resetZoom()
     }
 
     @objc private func openDocument(_ sender: Any?) {

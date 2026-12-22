@@ -230,6 +230,8 @@
         var diffStarted = performance.now();
         var changeStats = root.remarkDiff ? root.remarkDiff.apply(bodyHTML || '') : { added: 0, modified: 0, removed: 0, places: 0 };
         changeStats.diffMilliseconds = Math.round((performance.now() - diffStarted) * 100) / 100;
+        if (root.remarkToc) root.remarkToc.refresh();
+        if (root.remarkSearch) root.remarkSearch.refresh();
         var stats = {
             reused: result.matches.length,
             inserted: result.inserted.length,
@@ -257,6 +259,7 @@
         update: update,
         confirmChanges: function () {
             if (root.remarkDiff) root.remarkDiff.confirmChanges();
+            if (root.remarkToc) root.remarkToc.refresh();
         }
     };
 }(typeof window !== 'undefined' ? window : globalThis));

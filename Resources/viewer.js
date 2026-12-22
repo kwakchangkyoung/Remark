@@ -103,6 +103,8 @@
             window.remarkViewerUpdate.captureInitial();
         }
         transformAlerts(document);
+        if (window.remarkToc) window.remarkToc.initialize();
+        if (window.remarkSearch) window.remarkSearch.initialize();
         window.webkit.messageHandlers.viewerReady.postMessage({
             highlightSupport: hasHighlightAPI()
         });

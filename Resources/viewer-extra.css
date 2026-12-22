@@ -165,6 +165,8 @@
     padding: 0.15em 0;
     color: var(--secondary);
     background: transparent;
+    width: 100%;
+    text-align: left;
     font-size: 0.82em;
 }
 
@@ -228,4 +230,32 @@
 
 @media (prefers-reduced-motion: reduce) {
     .diff-added, .diff-modified { animation: none; }
+}
+
+tr.diff-added::before,
+tr.diff-modified::before,
+.diff-row-bar::before {
+    content: none;
+}
+
+.diff-deleted-content > table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.diff-row-bar {
+    position: absolute;
+    z-index: 5;
+    width: 3px;
+    background: var(--change-bar, #8C9A00);
+    animation: diff-fade 0.35s ease-out;
+}
+
+.diff-row-bar.diff-modified {
+    background-image: repeating-linear-gradient(to bottom, var(--change-bar, #8C9A00) 0 4px, transparent 4px 8px);
+    background-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .diff-row-bar { animation: none; }
 }

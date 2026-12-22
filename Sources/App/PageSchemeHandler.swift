@@ -71,10 +71,10 @@ final class PageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendable
 
     nonisolated static func makeCompleteHTML(bodyHTML: String, bundle: Bundle = .main) throws -> String {
         let template = try resourceString(named: "viewer", extension: "html", bundle: bundle)
-        let css = try ["viewer-base", "viewer-blocks", "viewer-extra"]
+        let css = try ["viewer-base", "viewer-blocks", "viewer-extra", "viewer-nav"]
             .map { try resourceString(named: $0, extension: "css", bundle: bundle) }
             .joined(separator: "\n")
-        let javascript = try ["viewer-diff-core", "viewer-diff", "viewer-update", "viewer"]
+        let javascript = try ["viewer-diff-core", "viewer-diff", "viewer-update", "viewer-toc", "viewer-search", "viewer"]
             .map { try resourceString(named: $0, extension: "js", bundle: bundle) }
             .joined(separator: "\n")
         let nonce = makeNonce()
