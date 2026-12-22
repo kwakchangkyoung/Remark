@@ -19,6 +19,7 @@ fi
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 cp "$EXECUTABLE" "$MACOS_DIR/Remark"
 strip -x "$MACOS_DIR/Remark" 2>/dev/null
+cp "$ROOT_DIR/Resources/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
 cp "$ROOT_DIR/Resources/viewer.html" "$RESOURCES_DIR/viewer.html"
 cp "$ROOT_DIR/Resources/viewer-base.css" "$RESOURCES_DIR/viewer-base.css"
 cp "$ROOT_DIR/Resources/viewer-blocks.css" "$RESOURCES_DIR/viewer-blocks.css"
@@ -47,6 +48,11 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
             <string>Markdown 문서</string>
             <key>CFBundleTypeRole</key>
             <string>Viewer</string>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>md</string>
+                <string>markdown</string>
+            </array>
             <key>LSHandlerRank</key>
             <string>Alternate</string>
             <key>LSItemContentTypes</key>
@@ -59,6 +65,8 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
     <string>Remark</string>
     <key>CFBundleIdentifier</key>
     <string>app.remark.Remark</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
@@ -69,18 +77,55 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
     <string>0.1.0</string>
     <key>CFBundleVersion</key>
     <string>1</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.developer-tools</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright © Remark contributors</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
+    <key>UTImportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>net.daringfireball.markdown</string>
+            <key>UTTypeDescription</key>
+            <string>Markdown 문서</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.plain-text</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>md</string>
+                    <string>markdown</string>
+                </array>
+                <key>public.mime-type</key>
+                <array>
+                    <string>text/markdown</string>
+                </array>
+            </dict>
+        </dict>
+    </array>
 </dict>
 </plist>
 PLIST
 
 plutil -lint "$CONTENTS_DIR/Info.plist" >/dev/null
-codesign --force --sign - "$APP_DIR" >/dev/null
+
+SIGN_IDENTITY="${REMARK_SIGN_IDENTITY:--}"
+if [ "$SIGN_IDENTITY" = "-" ]; then
+    codesign --force --sign - --options runtime --timestamp=none "$APP_DIR" >/dev/null
+elif [[ "$SIGN_IDENTITY" == Developer\ ID\ Application:* ]]; then
+    codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp "$APP_DIR" >/dev/null
+else
+    codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$APP_DIR" >/dev/null
+fi
 
 echo "생성됨: $APP_DIR"
 du -sh "$APP_DIR"

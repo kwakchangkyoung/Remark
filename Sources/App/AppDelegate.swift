@@ -67,7 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let applicationMenu = addSubmenu(title: "Remark")
         applicationMenu.addItem(
-            withTitle: "Remark 정보",
+            withTitle: "Remark에 관하여",
             action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
             keyEquivalent: ""
         )

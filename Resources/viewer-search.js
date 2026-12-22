@@ -131,7 +131,7 @@
         bar = document.createElement('div');
         bar.id = 'search-bar';
         bar.hidden = true;
-        bar.innerHTML = '<input type="search" aria-label="문서 검색" placeholder="검색"><span>0/0</span><button type="button" aria-label="이전 일치">↑</button><button type="button" aria-label="다음 일치">↓</button><button type="button" aria-label="검색 닫기">×</button>';
+        bar.innerHTML = '<input type="search" aria-label="문서 검색" placeholder="검색" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><span>0/0</span><button type="button" aria-label="이전 일치">↑</button><button type="button" aria-label="다음 일치">↓</button><button type="button" aria-label="검색 닫기">×</button>';
         document.body.appendChild(bar);
         input = bar.querySelector('input');
         countLabel = bar.querySelector('span');
