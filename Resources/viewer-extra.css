@@ -199,3 +199,33 @@
 @media (prefers-color-scheme: dark) {
     .diff-added, .diff-modified { --change-bar: #C5D64A; }
 }
+
+.diff-added, .diff-modified {
+    position: relative;
+    box-shadow: none;
+    animation: diff-fade 0.35s ease-out;
+}
+
+.diff-added::before, .diff-modified::before {
+    content: "";
+    position: absolute;
+    top: 0.15em;
+    bottom: 0.15em;
+    left: -16px;
+    width: 3px;
+    background: var(--change-bar, #8C9A00);
+}
+
+.diff-modified::before {
+    background-image: repeating-linear-gradient(to bottom, var(--change-bar, #8C9A00) 0 4px, transparent 4px 8px);
+    background-color: transparent;
+}
+
+@keyframes diff-fade {
+    from { opacity: 0.35; }
+    to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .diff-added, .diff-modified { animation: none; }
+}

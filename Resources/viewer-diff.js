@@ -48,15 +48,16 @@
         var removed = [], inserted = [], modified = [], ai2 = 0, bi2 = 0;
         function pairGap(aa, bb) {
             var usedB = new Set();
+            var lastB = -1;
             aa.forEach(function (aIndex) {
                 var best = -1, bestScore = 0;
                 bb.forEach(function (bIndex) {
-                    if (usedB.has(bIndex) || base[aIndex].type !== next[bIndex].type) return;
+                    if (bIndex <= lastB || usedB.has(bIndex) || base[aIndex].type !== next[bIndex].type) return;
                     var score = dice(base[aIndex].text || '', next[bIndex].text || '');
                     if (score > bestScore) { bestScore = score; best = bIndex; }
                 });
                 if (best >= 0 && bestScore >= 0.5) {
-                    usedB.add(best); modified.push({ oldIndex: aIndex, newIndex: best, similarity: bestScore });
+                    usedB.add(best); lastB = best; modified.push({ oldIndex: aIndex, newIndex: best, similarity: bestScore });
                 }
             });
             modified.sort(function (x, y) { return x.newIndex - y.newIndex; });
@@ -75,7 +76,26 @@
             if (aa.length || bb.length) pairGap(aa, bb);
             cursorA = pair[0] + 1; cursorB = pair[1] + 1;
         });
-        return { removed: removed, inserted: inserted, modified: modified, capped: lcs.capped };
+        return { matches: matches, removed: removed, inserted: inserted, modified: modified, capped: lcs.capped };
+    }
+
+    function deletionPositions(diff, base, next) {
+        var newByOld = new Map();
+        (diff.matches || []).forEach(function (pair) { newByOld.set(pair[0], pair[1]); });
+        (diff.modified || []).forEach(function (pair) { newByOld.set(pair.oldIndex, pair.newIndex); });
+        var groups = [];
+        diff.removed.forEach(function (oldIndex) {
+            var last = groups[groups.length - 1];
+            if (last && last.end + 1 === oldIndex) { last.end = oldIndex; last.units.push(base[oldIndex]); }
+            else groups.push({ start: oldIndex, end: oldIndex, units: [base[oldIndex]] });
+        });
+        return groups.map(function (group) {
+            var afterNewIndex = -1;
+            for (var index = group.start - 1; index >= 0; index -= 1) {
+                if (newByOld.has(index)) { afterNewIndex = newByOld.get(index); break; }
+            }
+            return { start: group.start, end: group.end, count: group.units.length, units: group.units, afterNewIndex: afterNewIndex };
+        });
     }
 
     function tokens(text) {
@@ -132,20 +152,35 @@
     var baselineHTML = '', baselineUnits = [], currentHTML = '', expanded = new Set();
 
     function tokenRanges(unit, changed) {
-        var ranges = [], tokenIndex = 0;
-        var walker = document.createTreeWalker(unit.node, NodeFilter.SHOW_TEXT);
+        var pieces = [], offset = 0;
+        var walker = document.createTreeWalker(unit.node, NodeFilter.SHOW_TEXT, {
+            acceptNode: function (node) {
+                return node.parentElement.closest('.alert-title,.diff-decoration') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+            }
+        });
         var node;
         while ((node = walker.nextNode())) {
-            var text = node.nodeValue;
-            var re = /[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]+/gu, match;
-            while ((match = re.exec(text))) {
-                if (changed.has(tokenIndex)) {
-                    var range = document.createRange();
-                    range.setStart(node, match.index); range.setEnd(node, match.index + match[0].length);
-                    ranges.push(range);
-                }
-                tokenIndex += 1;
+            pieces.push({ node: node, start: offset, end: offset + node.nodeValue.length });
+            offset += node.nodeValue.length;
+        }
+        var whole = pieces.map(function (piece) { return piece.node.nodeValue; }).join('');
+        var ranges = [], tokenIndex = 0;
+        var re = /[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]+/gu, match;
+        while ((match = re.exec(whole))) {
+            if (changed.has(tokenIndex)) {
+                var range = document.createRange(), tokenStart = match.index, tokenEnd = match.index + match[0].length;
+                pieces.forEach(function (piece) {
+                    if (tokenEnd <= piece.start || tokenStart >= piece.end) return;
+                    var localStart = Math.max(tokenStart, piece.start) - piece.start;
+                    var localEnd = Math.min(tokenEnd, piece.end) - piece.start;
+                    if (range.startContainer === range.endContainer || !range.startContainer.nodeType) {
+                        try { range.setStart(piece.node, localStart); } catch (error) {}
+                    }
+                    try { range.setEnd(piece.node, localEnd); } catch (error) {}
+                });
+                ranges.push(range);
             }
+            tokenIndex += 1;
         }
         return ranges;
     }
@@ -204,28 +239,33 @@
         diff.inserted.forEach(function (index) { nextUnits[index].node.classList.add('diff-added'); });
         if (highlight && highlight.size) CSS.highlights.set('remark-change', highlight);
 
-        var removalGroups = [];
-        diff.removed.forEach(function (oldIndex) {
-            var last = removalGroups[removalGroups.length - 1];
-            if (last && last.end + 1 === oldIndex) { last.end = oldIndex; last.units.push(baselineUnits[oldIndex]); }
-            else removalGroups.push({ start: oldIndex, end: oldIndex, units: [baselineUnits[oldIndex]] });
-        });
+        var removalGroups = deletionPositions(diff, baselineUnits, nextUnits);
         removalGroups.forEach(function (group) {
             var htmlText = group.units.map(function (unit) { return unit.key; }).join('');
             var marker = markerFor(group.units[0], group.units.length, htmlText);
-            var reference = null;
-            nextUnits.forEach(function (unit) {
-                if (!reference && unit.node.compareDocumentPosition) reference = unit.node;
-            });
-            if (marker.tagName === 'LI') {
-                var list = document.querySelector('ul,ol');
-                if (list) list.insertBefore(marker, list.firstChild); else document.getElementById('content').insertBefore(marker, document.getElementById('content').firstChild);
-            } else if (marker.tagName === 'TR') {
-                var table = document.querySelector('table');
-                if (table) table.insertBefore(marker, table.querySelector('tr')); else document.getElementById('content').insertBefore(marker, document.getElementById('content').firstChild);
-            } else document.getElementById('content').insertBefore(marker, document.getElementById('content').firstChild);
+            var content = document.getElementById('content');
+            var anchor = group.afterNewIndex >= 0 && nextUnits[group.afterNewIndex] ? nextUnits[group.afterNewIndex].node : null;
+            if (marker.tagName === 'LI' && anchor && anchor.parentElement && /^(UL|OL)$/.test(anchor.parentElement.tagName)) {
+                anchor.parentElement.insertBefore(marker, anchor.nextSibling);
+            } else if (marker.tagName === 'TR' && anchor && anchor.parentElement) {
+                anchor.parentElement.insertBefore(marker, anchor.nextSibling);
+            } else {
+                if (marker.tagName === 'LI' || marker.tagName === 'TR') {
+                    var div = document.createElement('div');
+                    div.className = marker.className;
+                    while (marker.firstChild) div.appendChild(marker.firstChild);
+                    marker = div;
+                }
+                content.insertBefore(marker, anchor ? anchor.nextSibling : content.firstChild);
+            }
         });
-        var places = removalGroups.length + diff.inserted.length + diff.modified.length;
+        var changedIndexes = diff.inserted.concat(diff.modified.map(function (x) { return x.newIndex; })).sort(function (a, b) { return a - b; });
+        var places = removalGroups.length;
+        var previous = -10;
+        changedIndexes.forEach(function (index) {
+            if (index > previous + 1) places += 1;
+            previous = index;
+        });
         makeBar(places);
         return { added: diff.inserted.length, modified: diff.modified.length, removed: diff.removed.length, places: places, diffMilliseconds: 0 };
     }
@@ -264,11 +304,19 @@
         clearDecorations();
     }
     function headingsWithChanges() {
-        return Array.prototype.map.call(document.querySelectorAll('h1,h2,h3,h4,h5,h6'), function (heading) {
-            return { text: heading.textContent, changed: !!heading.querySelector('.diff-added,.diff-modified') };
+        var headings = Array.prototype.slice.call(document.querySelectorAll('h1,h2,h3,h4,h5,h6'));
+        return headings.map(function (heading, index) {
+            var level = Number(heading.tagName[1]);
+            var node = heading.nextElementSibling;
+            var changed = heading.classList.contains('diff-added') || heading.classList.contains('diff-modified');
+            while (node && (!/^H[1-6]$/.test(node.tagName) || Number(node.tagName[1]) > level) && node !== headings[index + 1]) {
+                if (node.matches && node.matches('.diff-added,.diff-modified,.diff-deletion')) changed = true;
+                node = node.nextElementSibling;
+            }
+            return { text: heading.textContent, changed: changed };
         });
     }
 
-    root.remarkDiff = { diffUnits: diffUnits, diffTokens: diffTokens, setBaseline: setBaseline, apply: apply, confirmChanges: confirmChanges, headingsWithChanges: headingsWithChanges };
+    root.remarkDiff = { diffUnits: diffUnits, diffTokens: diffTokens, deletionPositions: deletionPositions, setBaseline: setBaseline, apply: apply, confirmChanges: confirmChanges, headingsWithChanges: headingsWithChanges };
     if (typeof module !== 'undefined') module.exports = root.remarkDiff;
 }(typeof window !== 'undefined' ? window : globalThis));
