@@ -43,4 +43,38 @@ final class MarkdownRendererTests: XCTestCase {
         let html = MarkdownRenderer.renderHTML(from: "# 제목\n\n본문")
         XCTAssertTrue(html.contains("data-sourcepos"))
     }
+
+
+    func testFrontMatterIsSeparatedBeforeBody() {
+        let html = MarkdownRenderer.renderHTML(from: "---\ntitle: 예제\n---\n# 제목")
+        XCTAssertTrue(html.contains("class=\"front-matter\""))
+        XCTAssertTrue(html.contains("<th scope=\"row\">title</th>"))
+        XCTAssertTrue(html.contains("<td>예제</td>"))
+        XCTAssertTrue(html.contains("<h1"))
+        XCTAssertFalse(html.contains("<hr"))
+
+        guard let frontMatterRange = html.range(of: "class=\"front-matter\""),
+              let headingRange = html.range(of: "<h1") else {
+            XCTFail("front matter와 제목이 모두 있어야 합니다.")
+            return
+        }
+        XCTAssertLessThan(frontMatterRange.lowerBound, headingRange.lowerBound)
+    }
+
+    func testFrontMatterKeepsOriginalSourceLines() {
+        let html = MarkdownRenderer.renderHTML(from: "---\ntitle: 예제\n---\n# 제목")
+        XCTAssertTrue(html.contains("data-sourcepos=\"4:"))
+    }
+
+    func testFrontMatterValuesAreEscaped() {
+        let html = MarkdownRenderer.renderHTML(from: "---\ntitle: <script>alert(\"x\")</script>\n---\n본문")
+        XCTAssertTrue(html.contains("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;"))
+        XCTAssertFalse(html.contains("<script>alert"))
+    }
+
+    func testFrontMatterCanEndWithDots() {
+        let html = MarkdownRenderer.renderHTML(from: "---\ntitle: 예제\n...\n# 제목")
+        XCTAssertTrue(html.contains("class=\"front-matter\""))
+        XCTAssertTrue(html.contains("<h1"))
+    }
 }

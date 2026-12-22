@@ -2,8 +2,49 @@ import Foundation
 import Security
 import WebKit
 
-final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
-    static let scheme = "remark"
+private final class PendingDocumentResponses: @unchecked Sendable {
+    private enum State {
+        case pending
+        case ready(String)
+    }
+
+    private let lock = NSLock()
+    private var state = State.pending
+    private var waitingTasks: [any WKURLSchemeTask] = []
+
+    func readyHTMLOrRegister(_ task: any WKURLSchemeTask) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+
+        switch state {
+        case .pending:
+            waitingTasks.append(task)
+            return nil
+        case .ready(let html):
+            return html
+        }
+    }
+
+    func finish(html: String) -> [any WKURLSchemeTask] {
+        lock.lock()
+        state = .ready(html)
+        let tasks = waitingTasks
+        waitingTasks.removeAll()
+        lock.unlock()
+        return tasks
+    }
+
+    func remove(_ task: any WKURLSchemeTask) {
+        lock.lock()
+        waitingTasks.removeAll { waitingTask in
+            ObjectIdentifier(waitingTask) == ObjectIdentifier(task)
+        }
+        lock.unlock()
+    }
+}
+
+final class PageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendable {
+    nonisolated static let scheme = "remark"
     static func documentPageURL(for documentURL: URL) -> URL {
         var components = URLComponents()
         components.scheme = scheme
@@ -15,23 +56,24 @@ final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
         return url
     }
 
-    private static let imageExtensions: Set<String> = [
+    nonisolated private static let imageExtensions: Set<String> = [
         "avif", "bmp", "gif", "heic", "ico", "jpeg", "jpg", "png", "svg", "tif", "tiff", "webp"
     ]
 
-    private let completeHTML: String
     private let documentURL: URL
     private let documentDirectory: URL
+    private let pendingDocumentResponses = PendingDocumentResponses()
 
-    init(documentURL: URL, completeHTML: String) {
-        self.completeHTML = completeHTML
+    init(documentURL: URL) {
         self.documentURL = documentURL
         self.documentDirectory = documentURL.deletingLastPathComponent()
     }
 
-    static func makeCompleteHTML(bodyHTML: String, bundle: Bundle = .main) throws -> String {
+    nonisolated static func makeCompleteHTML(bodyHTML: String, bundle: Bundle = .main) throws -> String {
         let template = try resourceString(named: "viewer", extension: "html", bundle: bundle)
-        let css = try resourceString(named: "viewer", extension: "css", bundle: bundle)
+        let css = try ["viewer-base", "viewer-blocks", "viewer-extra"]
+            .map { try resourceString(named: $0, extension: "css", bundle: bundle) }
+            .joined(separator: "\n")
         let javascript = try resourceString(named: "viewer", extension: "js", bundle: bundle)
         let nonce = makeNonce()
 
@@ -42,7 +84,7 @@ final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
             .replacingOccurrences(of: "{{BODY_HTML}}", with: bodyHTML)
     }
 
-    static func makeErrorHTML(message: String, bundle: Bundle = .main) -> String {
+    nonisolated static func makeErrorHTML(message: String, bundle: Bundle = .main) -> String {
         let escapedMessage = escapeHTML(message)
         let body = "<h1>문서를 열 수 없습니다</h1><pre>\(escapedMessage)</pre>"
         if let page = try? makeCompleteHTML(bodyHTML: body, bundle: bundle) {
@@ -65,14 +107,27 @@ final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
         """
     }
 
-    func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
+    nonisolated func finishDocument(html: String) {
+        let tasks = pendingDocumentResponses.finish(html: html)
+        for task in tasks {
+            guard let url = task.request.url else {
+                fail(task, code: NSURLErrorBadURL)
+                continue
+            }
+            respond(to: task, url: url, data: Data(html.utf8), mimeType: "text/html", encoding: "utf-8")
+        }
+    }
+
+    nonisolated func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
         guard let url = urlSchemeTask.request.url else {
             fail(urlSchemeTask, code: NSURLErrorBadURL)
             return
         }
 
         if isDocumentRequest(url) {
-            respond(to: urlSchemeTask, url: url, data: Data(completeHTML.utf8), mimeType: "text/html", encoding: "utf-8")
+            if let completeHTML = pendingDocumentResponses.readyHTMLOrRegister(urlSchemeTask) {
+                respond(to: urlSchemeTask, url: url, data: Data(completeHTML.utf8), mimeType: "text/html", encoding: "utf-8")
+            }
             return
         }
 
@@ -83,10 +138,11 @@ final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
         respond(to: urlSchemeTask, url: url, data: data, mimeType: mimeType(for: imageURL), encoding: nil)
     }
 
-    func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {
+    nonisolated func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {
+        pendingDocumentResponses.remove(urlSchemeTask)
     }
 
-    private static func resourceString(named name: String, extension ext: String, bundle: Bundle) throws -> String {
+    nonisolated private static func resourceString(named name: String, extension ext: String, bundle: Bundle) throws -> String {
         guard let url = bundle.url(forResource: name, withExtension: ext) else {
             throw PageResourceError.missingResource("\(name).\(ext)")
         }
@@ -97,7 +153,7 @@ final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
         return string
     }
 
-    private static func makeNonce() -> String {
+    nonisolated private static func makeNonce() -> String {
         var bytes = [UInt8](repeating: 0, count: 16)
         let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
         if status == errSecSuccess {
@@ -106,7 +162,7 @@ final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
         return UUID().uuidString.replacingOccurrences(of: "-", with: "")
     }
 
-    private static func escapeHTML(_ string: String) -> String {
+    nonisolated private static func escapeHTML(_ string: String) -> String {
         string
             .replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")
@@ -114,11 +170,11 @@ final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
             .replacingOccurrences(of: "\"", with: "&quot;")
     }
 
-    private func isDocumentRequest(_ url: URL) -> Bool {
+    nonisolated private func isDocumentRequest(_ url: URL) -> Bool {
         url.scheme == Self.scheme && url.host == "viewer" && url.path == documentURL.path
     }
 
-    private func localImageURL(for url: URL) -> URL? {
+    nonisolated private func localImageURL(for url: URL) -> URL? {
         guard url.scheme == Self.scheme, url.host == "viewer" else {
             return nil
         }
@@ -137,11 +193,11 @@ final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
         return candidate
     }
 
-    private static func canonicalPath(_ url: URL) -> String {
+    nonisolated private static func canonicalPath(_ url: URL) -> String {
         url.resolvingSymlinksInPath().path.precomposedStringWithCanonicalMapping
     }
 
-    private func mimeType(for url: URL) -> String {
+    nonisolated private func mimeType(for url: URL) -> String {
         switch url.pathExtension.lowercased() {
         case "avif": return "image/avif"
         case "bmp": return "image/bmp"
@@ -157,7 +213,7 @@ final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
         }
     }
 
-    private func respond(
+    nonisolated private func respond(
         to task: any WKURLSchemeTask,
         url: URL,
         data: Data,
@@ -175,7 +231,7 @@ final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
         task.didFinish()
     }
 
-    private func fail(_ task: any WKURLSchemeTask, code: Int) {
+    nonisolated private func fail(_ task: any WKURLSchemeTask, code: Int) {
         task.didFailWithError(NSError(domain: NSURLErrorDomain, code: code))
     }
 }

@@ -18,8 +18,11 @@ fi
 
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 cp "$EXECUTABLE" "$MACOS_DIR/Remark"
+strip -x "$MACOS_DIR/Remark" 2>/dev/null
 cp "$ROOT_DIR/Resources/viewer.html" "$RESOURCES_DIR/viewer.html"
-cp "$ROOT_DIR/Resources/viewer.css" "$RESOURCES_DIR/viewer.css"
+cp "$ROOT_DIR/Resources/viewer-base.css" "$RESOURCES_DIR/viewer-base.css"
+cp "$ROOT_DIR/Resources/viewer-blocks.css" "$RESOURCES_DIR/viewer-blocks.css"
+cp "$ROOT_DIR/Resources/viewer-extra.css" "$RESOURCES_DIR/viewer-extra.css"
 cp "$ROOT_DIR/Resources/viewer.js" "$RESOURCES_DIR/viewer.js"
 
 cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'

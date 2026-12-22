@@ -6,12 +6,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windowControllers: [ViewerWindowController] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        applyDebugAppearance()
         installMainMenu()
 
-        for argument in CommandLine.arguments.dropFirst() where !argument.hasPrefix("-") {
+        for argument in Self.markdownPathArguments() {
             openMarkdownFile(at: URL(fileURLWithPath: argument))
         }
-        NSApp.activate()
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -35,7 +35,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        let controller = ViewerWindowController(documentURL: normalizedURL) { [weak self] markdownURL in
+        let controller = makeController(for: normalizedURL)
+        windowControllers.append(controller)
+        controller.showWindow(nil)
+        NSApp.activate()
+    }
+
+    private func makeController(for url: URL) -> ViewerWindowController {
+        let controller = ViewerWindowController(documentURL: url) { [weak self] markdownURL in
             self?.openMarkdownFile(at: markdownURL)
         }
         controller.onClose = { [weak self, weak controller] in
@@ -44,9 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             self.windowControllers.removeAll { $0 === controller }
         }
-        windowControllers.append(controller)
-        controller.showWindow(nil)
-        NSApp.activate()
+        return controller
     }
 
     private func installMainMenu() {
@@ -116,6 +121,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.openMarkdownFile(at: url)
             }
         }
+    }
+
+    func applyDebugAppearance() {
+        var style: String?
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        if let flagIndex = arguments.firstIndex(of: "-AppleInterfaceStyle"), flagIndex + 1 < arguments.count {
+            style = arguments[flagIndex + 1]
+        }
+
+        switch style?.lowercased() {
+        case "dark":
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+        case "light", "aqua":
+            NSApp.appearance = NSAppearance(named: .aqua)
+        default:
+            break
+        }
+    }
+
+    nonisolated static func markdownPathArguments() -> [String] {
+        var paths: [String] = []
+        var skipNextValue = false
+
+        for argument in CommandLine.arguments.dropFirst() {
+            if skipNextValue {
+                skipNextValue = false
+                continue
+            }
+            if argument == "-AppleInterfaceStyle" {
+                skipNextValue = true
+                continue
+            }
+            if !argument.hasPrefix("-") {
+                paths.append(argument)
+            }
+        }
+        return paths
     }
 
     private func isMarkdownFile(_ url: URL) -> Bool {

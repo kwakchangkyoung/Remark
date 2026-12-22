@@ -1,0 +1,144 @@
+.front-matter {
+    margin: 0 0 2em;
+    color: var(--secondary);
+    font-size: 0.9em;
+}
+
+.front-matter details {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: rgba(100, 107, 116, 0.035);
+    padding: 0.55em 0.85em;
+}
+
+.front-matter summary {
+    cursor: pointer;
+    font-weight: 680;
+    line-height: 1.5;
+    user-select: none;
+}
+
+.front-matter table {
+    width: 100%;
+    margin: 0.55em 0 0.15em;
+    font-size: 1em;
+}
+
+.front-matter th,
+.front-matter td {
+    border: 0;
+    border-top: 1px solid var(--border);
+    padding: 0.35em 0.5em 0.35em 0;
+    background: transparent;
+}
+
+.front-matter th {
+    width: 1%;
+    padding-right: 1em;
+    color: var(--secondary);
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+.front-matter td {
+    color: var(--text);
+}
+
+.front-matter .front-matter-raw {
+    color: var(--secondary);
+    font-family: var(--font-code);
+    font-size: 0.9em;
+    white-space: pre-wrap;
+}
+
+.footnote-ref,
+.footnote-backref {
+    text-decoration: none;
+}
+
+.footnote-ref {
+    font-size: 0.82em;
+}
+
+.footnotes {
+    border-top: 1px solid var(--border);
+    color: var(--secondary);
+    font-size: 0.9em;
+    line-height: 1.6;
+    margin-top: 2.5em;
+    padding-top: 0.6em;
+}
+
+.footnotes > hr {
+    display: none;
+}
+
+.footnotes ol {
+    padding-left: 1.4em;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    html {
+        scroll-behavior: smooth;
+    }
+
+    a,
+    summary {
+        transition: color 120ms ease-out, text-decoration-thickness 120ms ease-out;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+@media (max-width: 640px) {
+    body {
+        padding: 68px 20px 72px;
+    }
+}
+
+@media (prefers-color-scheme: dark) {
+    .alert-note {
+        --alert-accent: #8AB0FF;
+        --alert-soft: rgba(138, 176, 255, 0.11);
+    }
+
+    .alert-tip {
+        --alert-accent: #63D6A4;
+        --alert-soft: rgba(99, 214, 164, 0.1);
+    }
+
+    .alert-important {
+        --alert-accent: #C59CFF;
+        --alert-soft: rgba(197, 156, 255, 0.11);
+    }
+
+    .alert-warning {
+        --alert-accent: #E7B64F;
+        --alert-soft: rgba(231, 182, 79, 0.11);
+    }
+
+    .alert-caution {
+        --alert-accent: #FF8077;
+        --alert-soft: rgba(255, 128, 119, 0.1);
+    }
+
+    tr:nth-child(even) td {
+        background: rgba(217, 220, 224, 0.025);
+    }
+
+    .front-matter details {
+        background: rgba(217, 220, 224, 0.035);
+    }
+}

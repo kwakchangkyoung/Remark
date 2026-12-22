@@ -103,6 +103,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
     private let openMarkdown: (URL) -> Void
     private let webView: ViewerWebView
     private let pageSchemeHandler: PageSchemeHandler
+    private var renderTask: Task<Void, Never>?
 
     required init?(coder: NSCoder) {
         fatalError("Interface Builder는 사용하지 않습니다.")
@@ -112,9 +113,12 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
         self.documentURL = documentURL
         self.openMarkdown = openMarkdown
 
-        let pageHTML = Self.makePageHTML(documentURL: documentURL)
-        let schemeHandler = PageSchemeHandler(documentURL: documentURL, completeHTML: pageHTML)
+        let schemeHandler = PageSchemeHandler(documentURL: documentURL)
         self.pageSchemeHandler = schemeHandler
+        let renderTask = Task.detached(priority: .userInitiated) { [schemeHandler, documentURL] in
+            let pageHTML = Self.makePageHTML(documentURL: documentURL)
+            schemeHandler.finishDocument(html: pageHTML)
+        }
 
         let userContentController = WKUserContentController()
         let configuration = WKWebViewConfiguration()
@@ -126,24 +130,17 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
 
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 860, height: 900),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
-            defer: false
+            defer: true
         )
-        window.center()
-        window.minSize = NSSize(width: 520, height: 420)
-        window.title = documentURL.lastPathComponent
-        window.representedURL = documentURL
-        window.tabbingIdentifier = "markdown-document"
-        window.tabbingMode = .preferred
-        window.backgroundColor = Self.windowBackgroundColor()
-        window.isReleasedWhenClosed = false
 
         super.init(window: window)
 
+        self.renderTask = renderTask
         window.delegate = self
         window.contentView = webView
-        webView.isHidden = true
+        webView.alphaValue = 0
         webView.navigationDelegate = self
         webView.onDropMarkdown = { [weak self] url in
             self?.openMarkdown(url)
@@ -151,9 +148,19 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
         userContentController.add(WeakScriptMessageHandler(delegate: self), name: Self.readyMessageName)
 
         webView.load(URLRequest(url: PageSchemeHandler.documentPageURL(for: documentURL)))
+
+        window.center()
+        window.minSize = NSSize(width: 520, height: 420)
+        window.title = documentURL.lastPathComponent
+        window.titlebarAppearsTransparent = true
+        window.tabbingIdentifier = "markdown-document"
+        window.tabbingMode = .preferred
+        window.backgroundColor = Self.windowBackgroundColor()
+        window.isReleasedWhenClosed = false
     }
 
     func windowWillClose(_ notification: Notification) {
+        renderTask?.cancel()
         onClose?()
     }
 
@@ -193,7 +200,13 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
             return
         }
 
-        webView.isHidden = false
+        webView.alphaValue = 1
+        if window?.representedURL == nil {
+            let representedURL = documentURL
+            DispatchQueue.main.async { [weak self] in
+                self?.window?.representedURL = representedURL
+            }
+        }
         guard !Self.hasLoggedFirstPaint else {
             return
         }
@@ -209,7 +222,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
         PerformanceLog.emit("[remark] highlight-api supported=\(highlightSupport ? "yes" : "no")")
     }
 
-    private static func makePageHTML(documentURL: URL) -> String {
+    private nonisolated static func makePageHTML(documentURL: URL) -> String {
         do {
             let data = try Data(contentsOf: documentURL)
             guard let markdown = String(data: data, encoding: .utf8) else {
