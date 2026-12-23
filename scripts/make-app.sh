@@ -7,7 +7,9 @@ CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 FRAMEWORKS_DIR="$CONTENTS_DIR/Frameworks"
-EXECUTABLE="$ROOT_DIR/.build/release/Remark"
+SWIFT_PRODUCT="$ROOT_DIR/.build/release/Remark"
+UNIVERSAL_DIR="$ROOT_DIR/build/universal"
+EXECUTABLE="$UNIVERSAL_DIR/Remark"
 SPARKLE_ROOT="$ROOT_DIR/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework"
 VERSION="${1:-${REMARK_VERSION:-0.1.0}}"
 
@@ -27,12 +29,24 @@ if [[ ! "$BUILD_NUMBER" =~ ^[0-9]+$ ]]; then
 fi
 
 cd "$ROOT_DIR"
-swift build -c release
-
-if [ ! -x "$EXECUTABLE" ]; then
-    echo "실행 파일을 찾을 수 없습니다: $EXECUTABLE" >&2
+rm -rf "$UNIVERSAL_DIR"
+mkdir -p "$UNIVERSAL_DIR"
+for ARCH in x86_64 arm64; do
+    swift build -c release --triple "$ARCH-apple-macosx14.0"
+    if [ ! -x "$SWIFT_PRODUCT" ]; then
+        echo "$ARCH 실행 파일을 찾을 수 없습니다: $SWIFT_PRODUCT" >&2
+        exit 1
+    fi
+    cp "$SWIFT_PRODUCT" "$UNIVERSAL_DIR/Remark-$ARCH"
+done
+lipo -create "$UNIVERSAL_DIR/Remark-x86_64" "$UNIVERSAL_DIR/Remark-arm64" -output "$EXECUTABLE"
+rm -f "$UNIVERSAL_DIR/Remark-x86_64" "$UNIVERSAL_DIR/Remark-arm64"
+LIPO_INFO="$(lipo -info "$EXECUTABLE")"
+if [[ "$LIPO_INFO" != *x86_64* || "$LIPO_INFO" != *arm64* ]]; then
+    echo "유니버설 실행 파일을 만들지 못했습니다: $LIPO_INFO" >&2
     exit 1
 fi
+echo "유니버설 실행 파일: $LIPO_INFO"
 
 SPARKLE_FRAMEWORK="$(find "$SPARKLE_ROOT" -type d -name Sparkle.framework -print -quit 2>/dev/null)"
 if [ -z "$SPARKLE_FRAMEWORK" ]; then

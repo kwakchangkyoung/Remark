@@ -2,7 +2,7 @@
 
 Remark는 마크다운 파일을 빠르게 열어 보고, 저장 중인 문서의 변화를 실시간으로 따라가는 macOS 마크다운 뷰어입니다.
 
-**[⬇ Remark 내려받기 (DMG)](https://github.com/kwakchangkyoung/Remark/releases/latest/download/Remark.dmg)** · macOS 14 이상, Apple Silicon · [설치 방법](#설치)
+**[⬇ Remark 내려받기 (DMG)](https://github.com/kwakchangkyoung/Remark/releases/latest/download/Remark.dmg)** · macOS 14 이상, Apple Silicon/Intel · [설치 방법](#설치)
 
 ![검색 화면](docs/remark-search-light.png)
 ![목차 다크 모드](docs/remark-toc-dark.png)
@@ -25,7 +25,7 @@ Remark는 마크다운 파일을 빠르게 열어 보고, 저장 중인 문서�
 ### 요구 사항
 
 - macOS 14(Sonoma) 이상
-- Apple Silicon(M1 이후) Mac. 인텔 Mac은 아직 지원하지 않습니다.
+- Apple Silicon 또는 Intel 프로세서를 사용하는 Mac
 
 ### 1. 내려받기
 
