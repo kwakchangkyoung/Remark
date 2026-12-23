@@ -4,9 +4,25 @@ import WebKit
 @MainActor
 extension ViewerWindowController {
     func toggleTableOfContents() {
-        let visible = !UserDefaults.standard.bool(forKey: "remark.tableOfContentsVisible")
-        UserDefaults.standard.set(visible, forKey: "remark.tableOfContentsVisible")
-        runNavigationScript("if (window.remarkToc) window.remarkToc.setVisible(\(visible));")
+        webView.callAsyncJavaScript(
+            "return window.remarkToc ? window.remarkToc.toggle() : {};",
+            arguments: [:],
+            in: nil,
+            in: .page
+        ) { result in
+            switch result {
+            case .success(let value):
+                guard let state = value as? [String: Any],
+                      let wide = state["wide"] as? Bool,
+                      let storedVisible = state["storedVisible"] as? Bool,
+                      wide else {
+                    return
+                }
+                UserDefaults.standard.set(storedVisible, forKey: "remark.tableOfContentsVisible")
+            case .failure(let error):
+                PerformanceLog.emit("[remark] navigation-js-error \(error.localizedDescription)")
+            }
+        }
     }
 
     func openSearch() {

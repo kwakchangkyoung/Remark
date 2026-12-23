@@ -38,12 +38,77 @@
         return { entries: entries, total: total };
     }
 
+    function tocLayoutIsWide(width) {
+        return (width - 720) / 2 >= 250;
+    }
+
+    function createTocVisibilityController(options) {
+        var storedVisible = !!(options && options.storedVisible);
+        var overlayVisible = false;
+        var wide = null;
+
+        function isVisible() {
+            if (wide === true) return storedVisible;
+            if (wide === false) return overlayVisible;
+            return false;
+        }
+
+        function snapshot() {
+            return {
+                wide: wide,
+                storedVisible: storedVisible,
+                overlayVisible: overlayVisible,
+                visible: isVisible()
+            };
+        }
+
+        function closeOverlay() {
+            if (wide === false) overlayVisible = false;
+            return snapshot();
+        }
+
+        return {
+            setWidth: function (width) {
+                var nextWide = tocLayoutIsWide(width);
+                if (nextWide !== wide) overlayVisible = false;
+                wide = nextWide;
+                return snapshot();
+            },
+            setStoredVisible: function (value) {
+                storedVisible = value === true;
+                return snapshot();
+            },
+            toggle: function () {
+                if (wide === true) storedVisible = !storedVisible;
+                else if (wide === false) overlayVisible = !overlayVisible;
+                return snapshot();
+            },
+            closeOverlay: closeOverlay,
+            handleItemClick: closeOverlay,
+            handleEscape: function (searchOpen) {
+                if (!searchOpen) closeOverlay();
+                return snapshot();
+            },
+            handleOutsideClick: closeOverlay,
+            isVisible: isVisible,
+            isOverlayVisible: function () {
+                return wide === false && overlayVisible;
+            },
+            state: snapshot
+        };
+    }
+
     if (typeof module !== 'undefined') {
-        module.exports = { buildTocModel: buildTocModel };
+        module.exports = {
+            buildTocModel: buildTocModel,
+            createTocVisibilityController: createTocVisibilityController,
+            tocLayoutIsWide: tocLayoutIsWide
+        };
     }
     if (!root.document) return;
 
-    var sidebar = null, entries = [], visible = false;
+    var sidebar = null, entries = [];
+    var visibility = createTocVisibilityController();
 
     function debug(message) {
         if (root.__REMARK_DIFF_DEBUG && root.webkit && root.webkit.messageHandlers && root.webkit.messageHandlers.viewerDebug) {
@@ -88,11 +153,16 @@
         });
     }
 
+    function applyVisibility() {
+        if (sidebar) sidebar.hidden = !visibility.isVisible();
+    }
+
     function updateLayout() {
         if (!sidebar) return;
-        var fitsMargin = (window.innerWidth - 720) / 2 >= 250;
-        sidebar.classList.toggle('toc-wide', fitsMargin);
-        sidebar.classList.toggle('toc-overlay', !fitsMargin);
+        var state = visibility.setWidth(window.innerWidth);
+        sidebar.classList.toggle('toc-wide', state.wide === true);
+        sidebar.classList.toggle('toc-overlay', state.wide === false);
+        applyVisibility();
     }
 
     function refresh() {
@@ -128,7 +198,11 @@
                 dot.title = '변경 있음';
                 button.appendChild(dot);
             }
-            button.addEventListener('click', function () { moveToHeading(entry.node); });
+            button.addEventListener('click', function () {
+                moveToHeading(entry.node);
+                visibility.handleItemClick();
+                applyVisibility();
+            });
             entry.button = button;
             item.appendChild(button);
             list.appendChild(item);
@@ -147,17 +221,40 @@
         updateCurrent();
     }
 
+    function closeOverlay() {
+        visibility.closeOverlay();
+        applyVisibility();
+    }
+
+    function handleOutsideClick(event) {
+        if (!visibility.isOverlayVisible()) return;
+        if (sidebar.contains(event.target)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        closeOverlay();
+    }
+
+    function handleEscape(event) {
+        if (event.key !== 'Escape') return;
+        if (root.remarkSearch && root.remarkSearch.isOpen && root.remarkSearch.isOpen()) return;
+        if (!visibility.isOverlayVisible()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        closeOverlay();
+    }
+
     function initialize() {
         if (sidebar) return;
+        visibility = createTocVisibilityController({ storedVisible: root.__REMARK_TOC_VISIBLE === true });
         sidebar = document.createElement('nav');
         sidebar.id = 'toc-sidebar';
         sidebar.setAttribute('aria-label', '문서 목차');
         sidebar.innerHTML = '<div class="toc-heading">목차</div><div class="toc-total" hidden></div>';
         document.body.appendChild(sidebar);
-        visible = root.__REMARK_TOC_VISIBLE === true;
-        sidebar.hidden = !visible;
         window.addEventListener('resize', updateLayout);
         window.addEventListener('scroll', function () { updateCurrent(); }, { passive: true });
+        document.addEventListener('click', handleOutsideClick, true);
+        document.addEventListener('keydown', handleEscape, true);
         refresh();
     }
 
@@ -166,11 +263,20 @@
         initialize: initialize,
         refresh: refresh,
         setVisible: function (value) {
-            visible = value === true;
-            if (sidebar) sidebar.hidden = !visible;
-            if (visible) refresh();
-            debug('toc visible=' + visible);
+            var state = visibility.setStoredVisible(value);
+            applyVisibility();
+            if (state.visible) refresh();
+            debug('toc storedVisible=' + state.storedVisible + ' visible=' + state.visible);
         },
-        isVisible: function () { return visible; }
+        toggle: function () {
+            var state = visibility.toggle();
+            applyVisibility();
+            if (state.visible) refresh();
+            debug('toc toggle visible=' + state.visible + ' stored=' + state.storedVisible + ' wide=' + state.wide);
+            return state;
+        },
+        isVisible: function () { return visibility.isVisible(); },
+        isOverlayVisible: function () { return visibility.isOverlayVisible(); },
+        state: function () { return visibility.state(); }
     };
 }(typeof window !== 'undefined' ? window : globalThis));

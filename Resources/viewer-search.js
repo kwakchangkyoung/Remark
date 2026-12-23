@@ -155,6 +155,12 @@
                 close();
             }
         });
+        document.addEventListener('keydown', function (event) {
+            if (event.key !== 'Escape' || !bar || bar.hidden) return;
+            event.preventDefault();
+            event.stopPropagation();
+            close();
+        }, true);
         bar.children[2].addEventListener('click', previous);
         bar.children[3].addEventListener('click', next);
         bar.children[4].addEventListener('click', close);
