@@ -94,7 +94,7 @@ fi
     -o "$APPCAST_PATH" \
     "$OUT_DIR"
 
-if ! grep -q '<sparkle:edSignature' "$APPCAST_PATH"; then
+if ! grep -q 'sparkle:edSignature=' "$APPCAST_PATH"; then
     echo "appcast에 EdDSA 서명이 없습니다: $APPCAST_PATH" >&2
     exit 1
 fi
