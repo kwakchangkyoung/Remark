@@ -128,6 +128,30 @@ def launch_update_attempt(label, zip_count, timeout=15):
     return first_paint, downloaded, log_path
 
 
+def launch_without_document(label, previous_feed_count, timeout=10):
+    log_path = TEST_ROOT / f'{label}.log'
+    env = os.environ.copy()
+    env['REMARK_UPDATE_CHECK_ON_LAUNCH'] = '1'
+    output = log_path.open('w')
+    process = subprocess.Popen(
+        [str(TARGET_APP / 'Contents/MacOS/Remark')],
+        stdout=output,
+        stderr=subprocess.STDOUT,
+        env=env,
+    )
+    try:
+        server_log = TEST_ROOT / 'http-server.log'
+        feed_requested = wait_for(
+            lambda: read_text(server_log).count('GET /appcast.xml ') > previous_feed_count,
+            timeout=timeout,
+        )
+        time.sleep(0.5)
+    finally:
+        terminate_process(process)
+        output.close()
+    return feed_requested, log_path
+
+
 def relaunch_and_check(log_path):
     output = log_path.open('w')
     process = subprocess.Popen(
@@ -167,12 +191,8 @@ def restore_defaults(backup, should_import, domain_existed):
         subprocess.run(['defaults', 'delete', BUNDLE_ID], capture_output=True)
         return
 
-    after = backup.with_name('defaults-after.plist')
-    if should_import and export_defaults(after):
-        extra_keys = exported_keys(after) - original_keys
-    else:
-        extra_keys = {'SUAutomaticallyUpdate', 'SUHasLaunchedBefore', 'SULastCheckTime', 'SUUpdateGroupIdentifier'}
-    for key in extra_keys:
+    test_keys = {'SUAutomaticallyUpdate', 'SUHasLaunchedBefore', 'SULastCheckTime', 'SUUpdateGroupIdentifier'}
+    for key in test_keys - original_keys:
         subprocess.run(['defaults', 'delete', BUNDLE_ID, key], capture_output=True)
 
 
@@ -208,6 +228,7 @@ def main():
     success = False
     forged_rejected = False
     relaunch_ready = False
+    no_doc_started = False
 
     try:
         build_test_app(LOW_VERSION, LOW_BUILD, feed_url, TEST_ROOT / 'build-a.log')
@@ -259,6 +280,9 @@ def main():
 
         relaunch_ready = success and relaunch_and_check(TEST_ROOT / 'valid-relaunch.log')
 
+        feed_count_before_no_doc = read_text(server_log).count('GET /appcast.xml ')
+        no_doc_started, _no_doc_log = launch_without_document('no-document-update', feed_count_before_no_doc)
+
         original_appcast = (serve_dir / 'appcast.xml').read_text()
         (serve_dir / 'appcast.valid.xml').write_text(original_appcast)
         match = re.search(r'sparkle:edSignature="([^"]+)"', original_appcast)
@@ -278,6 +302,7 @@ def main():
 
         print(f'{"PASS" if success else "FAIL"} valid-update: build {LOW_BUILD} -> {updated_build}')
         print(f'{"PASS" if relaunch_ready else "FAIL"} valid-update-relaunch: first-paint={relaunch_ready}')
+        print(f'{"PASS" if no_doc_started else "FAIL"} no-document-updater-start: feed-requested={no_doc_started}')
         print(f'{"PASS" if forged_rejected else "FAIL"} forged-update-rejected: build={forged_build}')
     finally:
         if server is not None:
@@ -291,6 +316,7 @@ def main():
             'generate-appcast.log',
             'valid-update.log',
             'valid-relaunch.log',
+            'no-document-update.log',
             'forged-update.log',
             'http-server.log',
             'sparkle-unified.log',
@@ -305,7 +331,7 @@ def main():
         if TEST_ROOT.exists():
             shutil.rmtree(TEST_ROOT)
 
-    if not (success and relaunch_ready and forged_rejected):
+    if not (success and relaunch_ready and no_doc_started and forged_rejected):
         print(f'evidence={evidence}')
         return 1
 

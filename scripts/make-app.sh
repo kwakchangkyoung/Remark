@@ -215,7 +215,7 @@ if [ "$SIGN_IDENTITY" = "-" ]; then
 ENTITLEMENTS
     APP_SIGN_ARGS+=(--entitlements "$APP_ENTITLEMENTS")
 fi
-sign_code "$APP_DIR" "${APP_SIGN_ARGS[@]}"
+sign_code "$APP_DIR" ${APP_SIGN_ARGS[@]+"${APP_SIGN_ARGS[@]}"}
 
 echo "생성됨: $APP_DIR"
 echo "버전: $VERSION ($BUILD_NUMBER)"

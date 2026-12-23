@@ -16,8 +16,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applyDebugAppearance()
         installMainMenu()
 
-        for argument in Self.markdownPathArguments() {
+        let markdownPaths = Self.markdownPathArguments()
+        for argument in markdownPaths {
             openMarkdownFile(at: URL(fileURLWithPath: argument))
+        }
+        if markdownPaths.isEmpty {
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(500)) { [weak self] in
+                guard let self, self.windowControllers.isEmpty else {
+                    return
+                }
+                self.startUpdaterIfNeeded()
+            }
         }
     }
 
