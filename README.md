@@ -16,6 +16,81 @@ Remark는 마크다운 파일을 빠르게 열어 보고, 저장 중인 문서�
 - 확대/축소 상태 저장
 - `.md`, `.markdown` 파일 연결(Viewer, Alternate)
 - 라이트/다크 모드
+- 자동 업데이트(Sparkle, GitHub 릴리즈)
+
+## 설치
+
+### 요구 사항
+
+- macOS 14(Sonoma) 이상
+- Apple Silicon(M1 이후) Mac. 인텔 Mac은 아직 지원하지 않습니다.
+
+### 1. 내려받기
+
+1. [최신 릴리즈 페이지](https://github.com/kwakchangkyoung/Remark/releases/latest)를 엽니다.
+2. **Assets**에서 `Remark-<버전>.zip`을 내려받습니다. `appcast.xml`은 자동 업데이트용 파일이라 받을 필요가 없습니다.
+3. 내려받은 zip을 더블클릭해 압축을 풀면 `Remark.app`이 나옵니다.
+
+### 2. 응용 프로그램 폴더로 옮기기
+
+`Remark.app`을 Finder 사이드바의 **응용 프로그램**(`/Applications`) 폴더로 끌어다 놓습니다.
+
+다운로드 폴더에서 바로 실행하면 macOS가 앱을 임시 위치에서 실행하기 때문에 자동 업데이트가 제대로 동작하지 않을 수 있습니다. 반드시 옮긴 뒤 실행하세요.
+
+### 3. 처음 실행하기 (Gatekeeper 허용)
+
+Remark는 아직 Apple 공증을 받지 않은 빌드입니다. 그래서 처음 실행할 때 macOS가 앱을 막습니다. 아래 과정은 **처음 한 번만** 하면 됩니다.
+
+**macOS 15(Sequoia) 이상**
+
+1. 응용 프로그램 폴더에서 `Remark.app`을 더블클릭합니다.
+2. "Apple은 'Remark'에 악성 코드가 없음을 확인할 수 없습니다"라는 창이 나오면 **완료**를 누릅니다. 휴지통으로 이동은 누르지 않습니다.
+3. **시스템 설정 › 개인정보 보호 및 보안**을 열고 아래쪽 **보안** 항목으로 내려갑니다.
+4. "'Remark'이(가) 차단되었습니다" 옆의 **그래도 열기**를 누릅니다.
+5. 다시 나오는 확인 창에서 **그래도 열기**를 누르고 Mac 암호(또는 Touch ID)를 입력합니다.
+
+**macOS 14(Sonoma)**
+
+1. 응용 프로그램 폴더에서 `Remark.app`을 **우클릭**(또는 Control-클릭)하고 **열기**를 선택합니다.
+2. 확인 창에서 다시 **열기**를 누릅니다.
+
+**터미널을 쓰는 방법**
+
+위 과정 대신 터미널에서 다운로드 격리 속성을 지워도 됩니다.
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Remark.app
+```
+
+### 4. 마크다운 파일 열기
+
+- Finder에서 `.md` 파일을 우클릭하고 **다음으로 열기 › Remark**를 선택합니다.
+- 실행 중인 Remark에서 `⌘O`로 파일을 고릅니다.
+- Dock의 Remark 아이콘이나 창 위로 파일을 끌어다 놓습니다.
+
+### 5. 기본 앱으로 지정하기 (선택)
+
+`.md` 파일을 더블클릭할 때 항상 Remark로 열리게 하려면 다음과 같이 합니다.
+
+1. Finder에서 아무 `.md` 파일을 선택하고 `⌘I`(정보 가져오기)를 누릅니다.
+2. **다음으로 열기**에서 **Remark**를 고릅니다.
+3. **모두 변경…**을 누르고 확인합니다.
+
+`.markdown` 확장자 파일도 쓴다면 같은 방법으로 한 번 더 지정합니다.
+
+### 업데이트
+
+Remark는 하루에 한 번 GitHub 릴리즈에서 새 버전을 확인합니다. 새 버전이 있으면 알림 창이 뜨고, **업데이트 설치**를 누르면 내려받아 교체한 뒤 다시 실행합니다. 바로 확인하려면 메뉴에서 **Remark › 업데이트 확인…**을 선택합니다. 업데이트는 서명을 확인한 뒤 설치되며, 업데이트할 때는 Gatekeeper 허용 과정을 다시 거치지 않습니다.
+
+### 삭제
+
+1. Remark를 종료하고 응용 프로그램 폴더의 `Remark.app`을 휴지통으로 옮깁니다.
+2. 설정(확대 비율, 목차 표시 여부, 업데이트 확인 기록)까지 지우려면 터미널에서 다음을 실행합니다.
+
+```sh
+defaults delete app.remark.Remark
+rm -rf ~/Library/Caches/app.remark.Remark
+```
 
 ## 단축키
 
@@ -106,7 +181,7 @@ scripts/release.sh 0.1.0 릴리즈-노트.md --publish
 
 ### ad-hoc 서명의 한계
 
-현재 기본 빌드는 Developer ID가 없는 ad-hoc 서명입니다. 처음 설치한 사용자는 Finder에서 앱을 우클릭하고 `열기`를 선택해 Gatekeeper 확인을 한 번 통과해야 합니다. 또한 ad-hoc + Hardened Runtime 조합에서는 Sparkle 프레임워크를 불러오기 위해 `com.apple.security.cs.disable-library-validation` 엔타이틀먼트가 필요합니다. `make-app.sh`는 이 엔타이틀먼트를 ad-hoc 서명일 때만 넣고 Developer ID 서명일 때는 넣지 않습니다. Developer ID로 전환할 때는 이 예외가 남지 않았는지 `codesign -d --entitlements - build/Remark.app`로 확인해야 합니다.
+현재 기본 빌드는 Developer ID가 없는 ad-hoc 서명입니다. 처음 설치한 사용자는 Gatekeeper 확인을 한 번 통과해야 합니다(방법은 [설치](#3-처음-실행하기-gatekeeper-허용) 참고). 또한 ad-hoc + Hardened Runtime 조합에서는 Sparkle 프레임워크를 불러오기 위해 `com.apple.security.cs.disable-library-validation` 엔타이틀먼트가 필요합니다. `make-app.sh`는 이 엔타이틀먼트를 ad-hoc 서명일 때만 넣고 Developer ID 서명일 때는 넣지 않습니다. Developer ID로 전환할 때는 이 예외가 남지 않았는지 `codesign -d --entitlements - build/Remark.app`로 확인해야 합니다.
 
 ## DMG, 서명과 공증
 
