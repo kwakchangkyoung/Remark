@@ -6,3 +6,5 @@ build/
 .orca-specs/
 *.dmg
 *.zip
+
+__pycache__/

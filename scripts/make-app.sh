@@ -6,7 +6,25 @@ APP_DIR="$ROOT_DIR/build/Remark.app"
 CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
+FRAMEWORKS_DIR="$CONTENTS_DIR/Frameworks"
 EXECUTABLE="$ROOT_DIR/.build/release/Remark"
+SPARKLE_ROOT="$ROOT_DIR/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework"
+VERSION="${1:-${REMARK_VERSION:-0.1.0}}"
+
+if [[ ! "$VERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+    echo "버전은 0.1.0처럼 숫자와 점만 사용해야 합니다: $VERSION" >&2
+    exit 1
+fi
+
+if [ -n "${REMARK_BUILD_NUMBER:-}" ]; then
+    BUILD_NUMBER="$REMARK_BUILD_NUMBER"
+else
+    BUILD_NUMBER="$(git -C "$ROOT_DIR" rev-list --count HEAD 2>/dev/null || echo 1)"
+fi
+if [[ ! "$BUILD_NUMBER" =~ ^[0-9]+$ ]]; then
+    echo "빌드 번호는 단조 증가하는 정수여야 합니다: $BUILD_NUMBER" >&2
+    exit 1
+fi
 
 cd "$ROOT_DIR"
 swift build -c release
@@ -16,9 +34,36 @@ if [ ! -x "$EXECUTABLE" ]; then
     exit 1
 fi
 
-mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
+SPARKLE_FRAMEWORK="$(find "$SPARKLE_ROOT" -type d -name Sparkle.framework -print -quit 2>/dev/null)"
+if [ -z "$SPARKLE_FRAMEWORK" ]; then
+    echo "Sparkle.framework를 찾을 수 없습니다. swift package resolve 결과를 확인하세요." >&2
+    exit 1
+fi
+
+PUBLIC_KEY_FILE="$ROOT_DIR/Resources/sparkle-public-key.txt"
+if [ ! -f "$PUBLIC_KEY_FILE" ]; then
+    echo "Sparkle 공개 키가 없습니다. scripts/sparkle-keys.sh를 먼저 실행하세요." >&2
+    exit 1
+fi
+SPARKLE_PUBLIC_KEY="$(tr -d '[:space:]' < "$PUBLIC_KEY_FILE")"
+if [ -z "$SPARKLE_PUBLIC_KEY" ]; then
+    echo "Sparkle 공개 키 파일이 비어 있습니다: $PUBLIC_KEY_FILE" >&2
+    exit 1
+fi
+
+SPARKLE_FEED_URL="${REMARK_SPARKLE_FEED_URL:-https://github.com/kwakchangkyoung/Remark/releases/latest/download/appcast.xml}"
+SPARKLE_FEED_URL_XML="$(printf '%s' "$SPARKLE_FEED_URL" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')"
+
+mkdir -p "$MACOS_DIR" "$RESOURCES_DIR" "$FRAMEWORKS_DIR"
 cp "$EXECUTABLE" "$MACOS_DIR/Remark"
 strip -x "$MACOS_DIR/Remark" 2>/dev/null
+if ! otool -l "$MACOS_DIR/Remark" | grep -q '@executable_path/../Frameworks'; then
+    install_name_tool -add_rpath '@executable_path/../Frameworks' "$MACOS_DIR/Remark"
+fi
+
+rm -rf "$FRAMEWORKS_DIR/Sparkle.framework"
+ditto "$SPARKLE_FRAMEWORK" "$FRAMEWORKS_DIR/Sparkle.framework"
+
 cp "$ROOT_DIR/Resources/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
 cp "$ROOT_DIR/Resources/viewer.html" "$RESOURCES_DIR/viewer.html"
 cp "$ROOT_DIR/Resources/viewer-base.css" "$RESOURCES_DIR/viewer-base.css"
@@ -32,7 +77,7 @@ cp "$ROOT_DIR/Resources/viewer-search.js" "$RESOURCES_DIR/viewer-search.js"
 cp "$ROOT_DIR/Resources/viewer-diff-core.js" "$RESOURCES_DIR/viewer-diff-core.js"
 cp "$ROOT_DIR/Resources/viewer-diff.js" "$RESOURCES_DIR/viewer-diff.js"
 
-cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
+cat > "$CONTENTS_DIR/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -74,9 +119,9 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.1.0</string>
+    <string>$VERSION</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>$BUILD_NUMBER</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.developer-tools</string>
     <key>LSMinimumSystemVersion</key>
@@ -87,6 +132,12 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
     <true/>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
+    <key>SUEnableAutomaticChecks</key>
+    <true/>
+    <key>SUFeedURL</key>
+    <string>$SPARKLE_FEED_URL_XML</string>
+    <key>SUPublicEDKey</key>
+    <string>$SPARKLE_PUBLIC_KEY</string>
     <key>UTImportedTypeDeclarations</key>
     <array>
         <dict>
@@ -116,16 +167,56 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
+if [ "${REMARK_TEST_ALLOW_LOCAL_HTTP:-0}" = "1" ]; then
+    /usr/libexec/PlistBuddy -c 'Add :NSAppTransportSecurity dict' "$CONTENTS_DIR/Info.plist" 2>/dev/null || true
+    /usr/libexec/PlistBuddy -c 'Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true' "$CONTENTS_DIR/Info.plist"
+fi
+
 plutil -lint "$CONTENTS_DIR/Info.plist" >/dev/null
 
 SIGN_IDENTITY="${REMARK_SIGN_IDENTITY:--}"
-if [ "$SIGN_IDENTITY" = "-" ]; then
-    codesign --force --sign - --options runtime --timestamp=none "$APP_DIR" >/dev/null
-elif [[ "$SIGN_IDENTITY" == Developer\ ID\ Application:* ]]; then
-    codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp "$APP_DIR" >/dev/null
-else
-    codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$APP_DIR" >/dev/null
+sign_code() {
+    local path="$1"
+    shift
+    if [ "$SIGN_IDENTITY" = "-" ]; then
+        codesign --force --sign - --options runtime --timestamp=none "$@" "$path" >/dev/null
+    elif [[ "$SIGN_IDENTITY" == Developer\ ID\ Application:* ]]; then
+        codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp "$@" "$path" >/dev/null
+    else
+        codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$@" "$path" >/dev/null
+    fi
+}
+
+EMBEDDED_SPARKLE="$FRAMEWORKS_DIR/Sparkle.framework/Versions/B"
+for service in "$EMBEDDED_SPARKLE/XPCServices/Installer.xpc" "$EMBEDDED_SPARKLE/XPCServices/Downloader.xpc"; do
+    if [ -d "$service" ]; then
+        sign_code "$service" --preserve-metadata=entitlements
+    fi
+done
+if [ -f "$EMBEDDED_SPARKLE/Autoupdate" ]; then
+    sign_code "$EMBEDDED_SPARKLE/Autoupdate" --preserve-metadata=entitlements
 fi
+if [ -d "$EMBEDDED_SPARKLE/Updater.app" ]; then
+    sign_code "$EMBEDDED_SPARKLE/Updater.app" --preserve-metadata=entitlements
+fi
+sign_code "$FRAMEWORKS_DIR/Sparkle.framework"
+APP_SIGN_ARGS=()
+if [ "$SIGN_IDENTITY" = "-" ]; then
+    APP_ENTITLEMENTS="$ROOT_DIR/build/remark-adhoc.entitlements"
+    cat > "$APP_ENTITLEMENTS" <<'ENTITLEMENTS'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+</dict>
+</plist>
+ENTITLEMENTS
+    APP_SIGN_ARGS+=(--entitlements "$APP_ENTITLEMENTS")
+fi
+sign_code "$APP_DIR" "${APP_SIGN_ARGS[@]}"
 
 echo "생성됨: $APP_DIR"
+echo "버전: $VERSION ($BUILD_NUMBER)"
 du -sh "$APP_DIR"

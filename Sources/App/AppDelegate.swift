@@ -1,9 +1,16 @@
 import AppKit
+import Sparkle
 import UniformTypeIdentifiers
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windowControllers: [ViewerWindowController] = []
+    private lazy var updaterController = SPUStandardUpdaterController(
+        startingUpdater: false,
+        updaterDelegate: nil,
+        userDriverDelegate: nil
+    )
+    private var didStartUpdater = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         applyDebugAppearance()
@@ -51,6 +58,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             self.windowControllers.removeAll { $0 === controller }
         }
+        controller.onFirstPaint = { [weak self] in
+            self?.startUpdaterIfNeeded()
+        }
         return controller
     }
 
@@ -71,6 +81,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
             keyEquivalent: ""
         )
+        let updateItem = NSMenuItem(
+            title: "업데이트 확인…",
+            action: #selector(checkForUpdates(_:)),
+            keyEquivalent: ""
+        )
+        updateItem.target = self
+        applicationMenu.addItem(updateItem)
         applicationMenu.addItem(NSMenuItem.separator())
         applicationMenu.addItem(
             withTitle: "Remark 종료",
@@ -156,6 +173,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func activeViewerController() -> ViewerWindowController? {
         windowControllers.first { $0.window?.isKeyWindow == true } ?? windowControllers.first
+    }
+
+    private func startUpdaterIfNeeded() {
+        guard !didStartUpdater else {
+            return
+        }
+        didStartUpdater = true
+        updaterController.startUpdater()
+        if ProcessInfo.processInfo.environment["REMARK_UPDATE_CHECK_ON_LAUNCH"] != nil {
+            updaterController.updater.checkForUpdatesInBackground()
+        }
+    }
+
+    @objc private func checkForUpdates(_ sender: Any?) {
+        startUpdaterIfNeeded()
+        updaterController.checkForUpdates(sender)
     }
 
     @objc private func findInDocument(_ sender: Any?) {

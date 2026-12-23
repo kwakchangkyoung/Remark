@@ -10,6 +10,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
 
     let documentURL: URL
     var onClose: (() -> Void)?
+    var onFirstPaint: (() -> Void)?
 
     private let openMarkdown: (URL) -> Void
     let webView: ViewerWebView
@@ -171,6 +172,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
             highlightSupport = value
         }
         PerformanceLog.emit("[remark] highlight-api supported=\(highlightSupport ? "yes" : "no")")
+        onFirstPaint?()
     }
 
     private func startWatchingFile() {

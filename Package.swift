@@ -13,6 +13,10 @@ let package = Package(
         .package(
             url: "https://github.com/swiftlang/swift-cmark.git",
             revision: "437611671145d47e6d9679761b8a5987766f4ae5"
+        ),
+        .package(
+            url: "https://github.com/sparkle-project/Sparkle.git",
+            exact: "2.11.1"
         )
     ],
     targets: [
@@ -26,7 +30,10 @@ let package = Package(
         ),
         .executableTarget(
             name: "App",
-            dependencies: ["CMarkBridge"]
+            dependencies: [
+                "CMarkBridge",
+                .product(name: "Sparkle", package: "Sparkle")
+            ]
         ),
         .testTarget(
             name: "AppTests",
