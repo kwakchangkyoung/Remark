@@ -2,6 +2,8 @@
 
 Remark는 마크다운 파일을 빠르게 열어 보고, 저장 중인 문서의 변화를 실시간으로 따라가는 macOS 마크다운 뷰어입니다.
 
+**[⬇ Remark 내려받기 (DMG)](https://github.com/kwakchangkyoung/Remark/releases/latest/download/Remark.dmg)** · macOS 14 이상, Apple Silicon · [설치 방법](#설치)
+
 ![검색 화면](docs/remark-search-light.png)
 ![목차 다크 모드](docs/remark-toc-dark.png)
 
@@ -27,15 +29,19 @@ Remark는 마크다운 파일을 빠르게 열어 보고, 저장 중인 문서�
 
 ### 1. 내려받기
 
-1. [최신 릴리즈 페이지](https://github.com/kwakchangkyoung/Remark/releases/latest)를 엽니다.
-2. **Assets**에서 `Remark-<버전>.zip`을 내려받습니다. `appcast.xml`은 자동 업데이트용 파일이라 받을 필요가 없습니다.
-3. 내려받은 zip을 더블클릭해 압축을 풀면 `Remark.app`이 나옵니다.
+**[Remark.dmg 내려받기](https://github.com/kwakchangkyoung/Remark/releases/latest/download/Remark.dmg)**를 누르면 최신 버전을 바로 받습니다.
+
+[릴리즈 페이지](https://github.com/kwakchangkyoung/Remark/releases/latest)의 **Assets**에서 받아도 됩니다. `Remark-<버전>.zip`도 같은 앱이고, `appcast.xml`은 자동 업데이트용 파일이라 받을 필요가 없습니다.
 
 ### 2. 응용 프로그램 폴더로 옮기기
 
-`Remark.app`을 Finder 사이드바의 **응용 프로그램**(`/Applications`) 폴더로 끌어다 놓습니다.
+1. 내려받은 `Remark.dmg`를 더블클릭합니다.
+2. 열린 창에서 **Remark** 아이콘을 옆의 **Applications** 폴더 아이콘 위로 끌어다 놓습니다.
+3. Finder 사이드바에서 **Remark** 디스크 옆의 꺼내기(⏏) 버튼을 누르고, `Remark.dmg` 파일은 지워도 됩니다.
 
-다운로드 폴더에서 바로 실행하면 macOS가 앱을 임시 위치에서 실행하기 때문에 자동 업데이트가 제대로 동작하지 않을 수 있습니다. 반드시 옮긴 뒤 실행하세요.
+zip을 받았다면 더블클릭해 압축을 푼 뒤 `Remark.app`을 Finder 사이드바의 **응용 프로그램**(`/Applications`) 폴더로 끌어다 놓습니다.
+
+DMG 창이나 다운로드 폴더에서 바로 실행하면 macOS가 앱을 임시 위치에서 실행하기 때문에 자동 업데이트가 제대로 동작하지 않을 수 있습니다. 반드시 옮긴 뒤 실행하세요.
 
 ### 3. 처음 실행하기 (Gatekeeper 허용)
 
@@ -165,19 +171,19 @@ scripts/sparkle-keys.sh
 
 ### 릴리즈 만들기
 
-작업 트리가 깨끗한 상태에서 실행합니다.
+작업 트리가 깨끗한 상태에서 실행합니다. 결과물은 Sparkle 업데이트용 `Remark-<버전>.zip`과 `appcast.xml`, 그리고 처음 설치용 `Remark.dmg`입니다. DMG는 이름이 고정되어 있어서 `releases/latest/download/Remark.dmg` 링크가 항상 최신 버전을 가리킵니다.
 
 ```sh
 scripts/release.sh 0.1.0 릴리즈-노트.md
 ```
 
-릴리즈 노트 파일은 생략할 수 있습니다. 스크립트는 앱을 빌드하고 `Remark-<버전>.zip`, `appcast.xml`, 노트를 `build/release/<버전>/`에 만듭니다. `--publish`가 없으면 GitHub에 아무것도 쓰지 않고 실행할 `git tag`, `git push`, `gh release create` 명령만 출력합니다. 실제로 공개할 때만 다음처럼 실행합니다.
+릴리즈 노트 파일은 생략할 수 있습니다. 스크립트는 앱을 빌드하고 `Remark-<버전>.zip`, `Remark.dmg`, `appcast.xml`, 노트를 `build/release/<버전>/`에 만듭니다. `--publish`가 없으면 GitHub에 아무것도 쓰지 않고 실행할 `git tag`, `git push`, `gh release create` 명령만 출력합니다. 실제로 공개할 때만 다음처럼 실행합니다.
 
 ```sh
 scripts/release.sh 0.1.0 릴리즈-노트.md --publish
 ```
 
-`REMARK_SIGN_IDENTITY`가 Developer ID Application 인증서이고 `REMARK_NOTARY_PROFILE`이 있으면 zip을 만들기 전에 notarytool 공증과 스테이플을 먼저 수행합니다.
+`REMARK_SIGN_IDENTITY`가 Developer ID Application 인증서이고 `REMARK_NOTARY_PROFILE`이 있으면 zip을 만들기 전에 앱을, DMG를 만든 뒤에 DMG를 notarytool로 공증하고 스테이플합니다.
 
 ### ad-hoc 서명의 한계
 

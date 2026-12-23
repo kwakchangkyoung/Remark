@@ -1,12 +1,21 @@
 #!/bin/bash
 set -euo pipefail
 
+# 사용법: scripts/make-dmg.sh [--skip-build]
+# --skip-build는 이미 만든(또는 공증한) build/Remark.app을 그대로 담는다.
+
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_DIR="$ROOT_DIR/build/Remark.app"
 DMG_PATH="$ROOT_DIR/build/Remark.dmg"
 STAGE_DIR="$ROOT_DIR/build/dmg-stage"
 
-"$ROOT_DIR/scripts/make-app.sh"
+if [ "${1:-}" != "--skip-build" ]; then
+    "$ROOT_DIR/scripts/make-app.sh"
+fi
+if [ ! -d "$APP_DIR" ]; then
+    echo "앱을 찾을 수 없습니다: $APP_DIR" >&2
+    exit 1
+fi
 
 rm -rf "$STAGE_DIR"
 mkdir -p "$STAGE_DIR"

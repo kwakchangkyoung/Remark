@@ -54,6 +54,8 @@ APP_DIR="$ROOT_DIR/build/Remark.app"
 ZIP_PATH="$OUT_DIR/Remark-$VERSION.zip"
 APPCAST_PATH="$OUT_DIR/appcast.xml"
 NOTES_OUTPUT="$OUT_DIR/Remark-$VERSION.md"
+# DMG는 이름을 고정해 releases/latest/download/Remark.dmg 링크가 항상 최신 버전을 가리키게 한다.
+DMG_PATH="$OUT_DIR/Remark.dmg"
 GENERATE_APPCAST="$ROOT_DIR/.build/artifacts/sparkle/Sparkle/bin/generate_appcast"
 
 rm -rf "$OUT_DIR"
@@ -99,22 +101,31 @@ if ! grep -q 'sparkle:edSignature=' "$APPCAST_PATH"; then
     exit 1
 fi
 
+# appcast를 만든 뒤에 DMG를 둔다. 먼저 두면 generate_appcast가 DMG도 업데이트 항목으로 잡는다.
+"$ROOT_DIR/scripts/make-dmg.sh" --skip-build
+mv "$ROOT_DIR/build/Remark.dmg" "$DMG_PATH"
+if [[ "$SIGN_IDENTITY" == Developer\ ID\ Application:* ]]; then
+    codesign --force --sign "$SIGN_IDENTITY" --timestamp "$DMG_PATH"
+    xcrun notarytool submit "$DMG_PATH" --keychain-profile "$REMARK_NOTARY_PROFILE" --wait
+    xcrun stapler staple "$DMG_PATH"
+fi
+
 print_upload_commands() {
     cat <<COMMANDS
 업로드 명령:
   git tag v$VERSION
   git push origin v$VERSION
-  gh release create v$VERSION "$ZIP_PATH" "$APPCAST_PATH" --title "Remark $VERSION" --notes-file "$NOTES_OUTPUT"
+  gh release create v$VERSION "$ZIP_PATH" "$DMG_PATH" "$APPCAST_PATH" --title "Remark $VERSION" --notes-file "$NOTES_OUTPUT"
 COMMANDS
 }
 
 echo "릴리즈 산출물:"
-ls -lh "$ZIP_PATH" "$APPCAST_PATH" "$NOTES_OUTPUT"
+ls -lh "$ZIP_PATH" "$DMG_PATH" "$APPCAST_PATH" "$NOTES_OUTPUT"
 
 if [ "$PUBLISH" = "1" ]; then
     git tag "v$VERSION"
     git push origin "v$VERSION"
-    gh release create "v$VERSION" "$ZIP_PATH" "$APPCAST_PATH" --title "Remark $VERSION" --notes-file "$NOTES_OUTPUT"
+    gh release create "v$VERSION" "$ZIP_PATH" "$DMG_PATH" "$APPCAST_PATH" --title "Remark $VERSION" --notes-file "$NOTES_OUTPUT"
 else
     print_upload_commands
 fi
