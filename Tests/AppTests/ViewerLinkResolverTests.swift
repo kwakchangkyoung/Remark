@@ -131,4 +131,136 @@ final class ViewerLinkResolverTests: XCTestCase {
         XCTAssertEqual(resolve(https), .openExternal(https))
         XCTAssertEqual(resolve(javascript), .blocked)
     }
+
+    func testApplicationBundleIsRevealedNotOpened() {
+        let appPath = existing("evil.app")
+        let action = resolve(
+            remarkURL(path: "\(basePath)/evil.app"),
+            directories: [appPath]
+        )
+        XCTAssertEqual(action, .revealInFinder(localURL("evil.app")))
+    }
+
+    func testFileSchemeApplicationLinkIsRevealed() {
+        let appURL = URL(fileURLWithPath: "/System/Applications/Calculator.app")
+        let action = ViewerLinkResolver.resolve(url: appURL, documentURL: documentURL) { candidate in
+            ViewerLinkFileState(exists: true, isDirectory: true, isExecutable: false)
+        }
+        XCTAssertEqual(action, .revealInFinder(appURL))
+    }
+
+    func testExecutableBitFileIsRevealed() {
+        let action = ViewerLinkResolver.resolve(
+            url: remarkURL(path: "\(basePath)/run"),
+            documentURL: documentURL
+        ) { candidate in
+            ViewerLinkFileState(exists: true, isDirectory: false, isExecutable: true)
+        }
+        XCTAssertEqual(action, .revealInFinder(localURL("run")))
+    }
+
+    func testScriptAndInstallerExtensionsAreRevealed() {
+        for name in ["run.command", "run.sh", "run.tool", "installer.pkg", "disk.dmg", "app.jar", "auto.workflow", "script.scpt", "script.scptd", "link.webloc"] {
+            let action = ViewerLinkResolver.resolve(
+                url: remarkURL(path: "\(basePath)/\(name)"),
+                documentURL: documentURL
+            ) { candidate in
+                ViewerLinkFileState(exists: true, isDirectory: false, isExecutable: false)
+            }
+            XCTAssertEqual(action, .revealInFinder(localURL(name)), "\(name)은 Finder 선택이어야 합니다")
+        }
+    }
+
+    func testPlainFilesStillOpenInDefaultApp() {
+        for name in ["docs/guide.pdf", "img.png", "01_DB_ERD/erd.mwb", "memo.txt"] {
+            let action = ViewerLinkResolver.resolve(
+                url: remarkURL(path: "\(basePath)/\(name)"),
+                documentURL: documentURL
+            ) { candidate in
+                ViewerLinkFileState(exists: true, isDirectory: false, isExecutable: false)
+            }
+            XCTAssertEqual(action, .openLocalFile(localURL(name)), "\(name)은 기본 앱으로 열려야 합니다")
+        }
+    }
+
+    func testPlainDirectoryStillOpensInFinder() {
+        let action = ViewerLinkResolver.resolve(
+            url: remarkURL(path: "\(basePath)/01_DB_ERD"),
+            documentURL: documentURL
+        ) { candidate in
+            ViewerLinkFileState(exists: true, isDirectory: true, isExecutable: false)
+        }
+        XCTAssertEqual(action, .openLocalFile(localURL("01_DB_ERD")))
+    }
+
+    func testMarkdownWithExecutableBitIsNotExecuted() {
+        let action = ViewerLinkResolver.resolve(
+            url: remarkURL(path: "\(basePath)/README.MD"),
+            documentURL: documentURL
+        ) { candidate in
+            ViewerLinkFileState(exists: true, isDirectory: false, isExecutable: true)
+        }
+        XCTAssertEqual(action, .revealInFinder(localURL("README.MD")))
+    }
+
+    func testSymlinkToApplicationIsRevealed() throws {
+        let target = URL(fileURLWithPath: "/System/Applications/Calculator.app")
+        guard FileManager.default.fileExists(atPath: target.path) else {
+            throw XCTSkip("Calculator.app이 없는 시스템입니다")
+        }
+        let tempDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("remark-linktest-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDirectory) }
+        let symlinkURL = tempDirectory.appendingPathComponent("calc-link")
+        try FileManager.default.createSymbolicLink(at: symlinkURL, withDestinationURL: target)
+
+        var components = URLComponents()
+        components.scheme = "remark"
+        components.host = "viewer"
+        components.path = symlinkURL.path
+        let action = ViewerLinkResolver.resolve(url: try XCTUnwrap(components.url), documentURL: documentURL) { candidate in
+            ViewerLinkResolver.fileState(for: candidate)
+        }
+        XCTAssertEqual(action, .revealInFinder(ViewerLinkResolver.normalizedFileURL(target)))
+    }
+
+    func testRealFilesystemStateDistinguishesFoldersAndExecutables() throws {
+        let tempDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("remark-fs-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDirectory) }
+
+        let plainFolder = tempDirectory.appendingPathComponent("plain-folder")
+        let appBundle = tempDirectory.appendingPathComponent("Foo.app")
+        try FileManager.default.createDirectory(at: plainFolder, withIntermediateDirectories: false)
+        try FileManager.default.createDirectory(at: appBundle, withIntermediateDirectories: false)
+
+        let executableFile = tempDirectory.appendingPathComponent("run.sh")
+        try "#!/bin/sh\nexit 0\n".write(to: executableFile, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executableFile.path)
+
+        let note = tempDirectory.appendingPathComponent("note.md")
+        try "# note\n".write(to: note, atomically: true, encoding: .utf8)
+
+        XCTAssertTrue(ViewerLinkResolver.fileState(for: plainFolder).isExecutable, "폴더도 실행 비트를 가진다는 전제 확인")
+
+        func action(for url: URL) -> ViewerLinkAction {
+            var components = URLComponents()
+            components.scheme = "remark"
+            components.host = "viewer"
+            components.path = url.path
+            return ViewerLinkResolver.resolve(url: components.url!, documentURL: documentURL) { candidate in
+                ViewerLinkResolver.fileState(for: candidate)
+            }
+        }
+
+        func normalized(_ url: URL) -> URL {
+            ViewerLinkResolver.normalizedFileURL(url)
+        }
+        XCTAssertEqual(action(for: plainFolder), .openLocalFile(normalized(plainFolder)), "일반 폴더는 Finder로 열어야 합니다")
+        XCTAssertEqual(action(for: executableFile), .revealInFinder(normalized(executableFile)), "실행 스크립트는 Finder 선택이어야 합니다")
+        XCTAssertEqual(action(for: appBundle), .revealInFinder(normalized(appBundle)), "앱 번들은 Finder 선택이어야 합니다")
+        XCTAssertEqual(action(for: note), .openMarkdown(normalized(note), fragment: nil), "md는 Remark로 열어야 합니다")
+    }
 }

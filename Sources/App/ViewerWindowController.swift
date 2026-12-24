@@ -126,6 +126,9 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
         case .openLocalFile(let fileURL):
             emitLinkAction("local path=\(fileURL.path)")
             NSWorkspace.shared.open(fileURL)
+        case .revealInFinder(let fileURL):
+            emitLinkAction("reveal path=\(fileURL.path)")
+            NSWorkspace.shared.activateFileViewerSelecting([fileURL])
         case .missingFile(let fileURL):
             emitLinkAction("missing path=\(fileURL.path)")
             presentMissingFileAlert(for: fileURL)

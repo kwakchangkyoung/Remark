@@ -1,14 +1,17 @@
 import Foundation
+import UniformTypeIdentifiers
 
 struct ViewerLinkFileState: Equatable {
     var exists: Bool
     var isDirectory: Bool
+    var isExecutable: Bool = false
 }
 
 enum ViewerLinkAction: Equatable {
     case scrollToFragment(String)
     case openMarkdown(URL, fragment: String?)
     case openLocalFile(URL)
+    case revealInFinder(URL)
     case missingFile(URL)
     case openExternal(URL)
     case blocked
@@ -39,7 +42,8 @@ enum ViewerLinkResolver {
     static func fileState(for url: URL) -> ViewerLinkFileState {
         var isDirectory = ObjCBool(false)
         let exists = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
-        return ViewerLinkFileState(exists: exists, isDirectory: isDirectory.boolValue)
+        let isExecutable = FileManager.default.isExecutableFile(atPath: url.path)
+        return ViewerLinkFileState(exists: exists, isDirectory: isDirectory.boolValue, isExecutable: isExecutable)
     }
 
     static func normalizedFileURL(_ url: URL) -> URL {
@@ -66,10 +70,38 @@ enum ViewerLinkResolver {
         guard state.exists else {
             return .missingFile(candidate)
         }
+        if isPotentiallyExecutable(
+            pathExtension: candidate.pathExtension,
+            isExecutable: state.isExecutable,
+            isDirectory: state.isDirectory
+        ) {
+            return .revealInFinder(candidate)
+        }
         if !state.isDirectory, isMarkdownURL(candidate) {
             return .openMarkdown(candidate, fragment: fragment)
         }
         return .openLocalFile(candidate)
+    }
+
+    // 뷰어 링크로 프로그램이 실행되면 안 되므로 실행 가능한 파일은 보수적으로 판별한다.
+    static func isPotentiallyExecutable(pathExtension: String, isExecutable: Bool, isDirectory: Bool) -> Bool {
+        let lowercased = pathExtension.lowercased()
+        let dangerousExtensions: Set<String> = [
+            "command", "tool", "sh", "zsh", "bash", "py", "rb", "pl", "terminal",
+            "workflow", "pkg", "mpkg", "dmg", "jar", "scpt", "scptd", "applescript",
+            "action", "prefpane", "kext", "webloc", "inetloc", "fileloc",
+        ]
+        if dangerousExtensions.contains(lowercased) {
+            return true
+        }
+        if let type = UTType(filenameExtension: lowercased) {
+            let dangerousTypes: [UTType] = [.application, .applicationBundle, .executable, .script, .package]
+            if dangerousTypes.contains(where: { type.conforms(to: $0) }) {
+                return true
+            }
+        }
+        // macOS의 폴더는 모두 실행 비트를 가지므로 실행 권한은 일반 파일만 위험 신호로 본다.
+        return isExecutable && !isDirectory
     }
 
     private static func normalizedFragment(_ fragment: String?) -> String? {
