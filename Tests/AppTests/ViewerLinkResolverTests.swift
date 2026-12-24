@@ -193,14 +193,14 @@ final class ViewerLinkResolverTests: XCTestCase {
         XCTAssertEqual(action, .openLocalFile(localURL("01_DB_ERD")))
     }
 
-    func testMarkdownWithExecutableBitIsNotExecuted() {
+    func testMarkdownWithExecutableBitOpensInViewer() {
         let action = ViewerLinkResolver.resolve(
             url: remarkURL(path: "\(basePath)/README.MD"),
             documentURL: documentURL
         ) { candidate in
             ViewerLinkFileState(exists: true, isDirectory: false, isExecutable: true)
         }
-        XCTAssertEqual(action, .revealInFinder(localURL("README.MD")))
+        XCTAssertEqual(action, .openMarkdown(localURL("README.MD"), fragment: nil))
     }
 
     func testSymlinkToApplicationIsRevealed() throws {

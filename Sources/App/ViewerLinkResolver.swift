@@ -70,15 +70,16 @@ enum ViewerLinkResolver {
         guard state.exists else {
             return .missingFile(candidate)
         }
+        // 마크다운은 Remark 안에서만 보여 주므로 실행 비트가 있어도 안전하다.
+        if !state.isDirectory, isMarkdownURL(candidate) {
+            return .openMarkdown(candidate, fragment: fragment)
+        }
         if isPotentiallyExecutable(
             pathExtension: candidate.pathExtension,
             isExecutable: state.isExecutable,
             isDirectory: state.isDirectory
         ) {
             return .revealInFinder(candidate)
-        }
-        if !state.isDirectory, isMarkdownURL(candidate) {
-            return .openMarkdown(candidate, fragment: fragment)
         }
         return .openLocalFile(candidate)
     }
