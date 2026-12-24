@@ -12,7 +12,8 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
     var onClose: (() -> Void)?
     var onFirstPaint: (() -> Void)?
 
-    private let openMarkdown: (URL) -> Void
+    private let openMarkdown: (URL, String?) -> Void
+    private var pendingFragment: String?
     let webView: ViewerWebView
     private let pageSchemeHandler: PageSchemeHandler
     private var renderTask: Task<Void, Never>?
@@ -25,8 +26,9 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
         fatalError("Interface Builder는 사용하지 않습니다.")
     }
 
-    init(documentURL: URL, openMarkdown: @escaping (URL) -> Void) {
+    init(documentURL: URL, initialFragment: String? = nil, openMarkdown: @escaping (URL, String?) -> Void) {
         self.documentURL = documentURL
+        self.pendingFragment = initialFragment
         self.openMarkdown = openMarkdown
 
         let schemeHandler = PageSchemeHandler(documentURL: documentURL)
@@ -70,7 +72,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
         webView.alphaValue = 0
         webView.navigationDelegate = self
         webView.onDropMarkdown = { [weak self] url in
-            self?.openMarkdown(url)
+            self?.openMarkdown(url, nil)
         }
         userContentController.add(WeakScriptMessageHandler(delegate: self), name: Self.readyMessageName)
         userContentController.add(WeakScriptMessageHandler(delegate: self), name: Self.updateMessageName)
@@ -107,21 +109,32 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
             return .cancel
         }
 
-        if url.scheme == PageSchemeHandler.scheme {
-            if isDocumentNavigation(url) {
-                return .allow
-            }
-            if let markdownURL = markdownFileURL(from: url) {
-                openMarkdown(markdownURL)
-            }
-            return .cancel
+        if navigationAction.navigationType != .linkActivated {
+            return isDocumentNavigation(url) ? .allow : .cancel
         }
 
-        if url.scheme == "http" || url.scheme == "https" {
-            NSWorkspace.shared.open(url)
-            return .cancel
+        let action = ViewerLinkResolver.resolve(url: url, documentURL: documentURL) { candidate in
+            ViewerLinkResolver.fileState(for: candidate)
         }
-
+        switch action {
+        case .scrollToFragment(let fragment):
+            emitLinkAction("fragment path=\(documentURL.path) fragment=\(fragment)")
+            scrollToHeadingFragment(fragment)
+        case .openMarkdown(let markdownURL, let fragment):
+            emitLinkAction("markdown path=\(markdownURL.path) fragment=\(fragment ?? "")")
+            openMarkdown(markdownURL, fragment)
+        case .openLocalFile(let fileURL):
+            emitLinkAction("local path=\(fileURL.path)")
+            NSWorkspace.shared.open(fileURL)
+        case .missingFile(let fileURL):
+            emitLinkAction("missing path=\(fileURL.path)")
+            presentMissingFileAlert(for: fileURL)
+        case .openExternal(let externalURL):
+            emitLinkAction("external url=\(externalURL.absoluteString)")
+            NSWorkspace.shared.open(externalURL)
+        case .blocked:
+            emitLinkAction("blocked url=\(url.absoluteString)")
+        }
         return .cancel
     }
 
@@ -160,6 +173,12 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
         }
         startWatchingFile()
         installLiveTestScrollIfNeeded()
+        if let fragment = pendingFragment {
+            pendingFragment = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(120)) { [weak self] in
+                self?.scrollToHeadingFragment(fragment)
+            }
+        }
         guard !Self.hasLoggedFirstPaint else {
             return
         }
@@ -276,11 +295,21 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
         url.host == "viewer" && url.path == documentURL.path
     }
 
-    private func markdownFileURL(from url: URL) -> URL? {
-        guard url.host == "viewer", ["md", "markdown"].contains(url.pathExtension.lowercased()) else {
-            return nil
+    private func emitLinkAction(_ message: String) {
+        if ProcessInfo.processInfo.environment["REMARK_DIFF_DEBUG"] != nil {
+            PerformanceLog.emit("[remark] link-action \(message)")
         }
+    }
 
-        return URL(fileURLWithPath: url.path).standardizedFileURL
+    private func presentMissingFileAlert(for fileURL: URL) {
+        guard let window else {
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "파일을 찾을 수 없습니다"
+        alert.informativeText = fileURL.path
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "확인")
+        alert.beginSheetModal(for: window)
     }
 }

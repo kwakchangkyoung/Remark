@@ -44,22 +44,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         true
     }
 
-    func openMarkdownFile(at url: URL) {
+    func openMarkdownFile(at url: URL, fragment: String? = nil) {
         let normalizedURL = Self.normalizedFileURL(url)
         if let existingController = windowControllers.first(where: { $0.documentURL == normalizedURL }) {
             existingController.window?.makeKeyAndOrderFront(nil)
+            if let fragment {
+                existingController.scrollToHeadingFragment(fragment)
+            }
             return
         }
 
-        let controller = makeController(for: normalizedURL)
+        let controller = makeController(for: normalizedURL, initialFragment: fragment)
         windowControllers.append(controller)
         controller.showWindow(nil)
         NSApp.activate()
     }
 
-    private func makeController(for url: URL) -> ViewerWindowController {
-        let controller = ViewerWindowController(documentURL: url) { [weak self] markdownURL in
-            self?.openMarkdownFile(at: markdownURL)
+    private func makeController(for url: URL, initialFragment: String? = nil) -> ViewerWindowController {
+        let controller = ViewerWindowController(documentURL: url, initialFragment: initialFragment) { [weak self] markdownURL, fragment in
+            self?.openMarkdownFile(at: markdownURL, fragment: fragment)
         }
         controller.onClose = { [weak self, weak controller] in
             guard let self, let controller else {

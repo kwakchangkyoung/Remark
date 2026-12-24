@@ -98,6 +98,38 @@
         return typeof CSS !== 'undefined' && 'highlights' in CSS;
     }
 
+    function headingFragmentForText(text, used) {
+        var base = (text || '').normalize('NFC').trim().toLowerCase()
+            .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+            .replace(/\s+/g, '-');
+        var count = used[base] || 0;
+        used[base] = count + 1;
+        return count === 0 ? base : base + '-' + count;
+    }
+
+    function scrollToHeadingFragment(fragment) {
+        if (!fragment) return false;
+        var wanted = fragment;
+        try {
+            wanted = decodeURIComponent(wanted);
+        } catch (error) {
+        }
+        wanted = wanted.normalize('NFC').toLowerCase();
+        var used = {};
+        var headings = document.querySelectorAll('#content h1,#content h2,#content h3,#content h4,#content h5,#content h6');
+        for (var index = 0; index < headings.length; index += 1) {
+            var heading = headings[index];
+            if (headingFragmentForText(heading.textContent, used) !== wanted) continue;
+            var top = heading.getBoundingClientRect().top + window.scrollY - 84;
+            window.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
+            return true;
+        }
+        return false;
+    }
+
+    window.remarkViewerScrollToFragment = scrollToHeadingFragment;
+    window.remarkViewerHeadingFragmentForText = headingFragmentForText;
+
     function postReady() {
         if (window.remarkViewerUpdate) {
             window.remarkViewerUpdate.captureInitial();

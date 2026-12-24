@@ -25,6 +25,24 @@ extension ViewerWindowController {
         }
     }
 
+    func scrollToHeadingFragment(_ fragment: String) {
+        webView.callAsyncJavaScript(
+            "return window.remarkViewerScrollToFragment ? window.remarkViewerScrollToFragment(fragment) : false;",
+            arguments: ["fragment": fragment],
+            in: nil,
+            in: .page
+        ) { result in
+            switch result {
+            case .success(let value):
+                if ProcessInfo.processInfo.environment["REMARK_DIFF_DEBUG"] != nil {
+                    PerformanceLog.emit("[remark] nav-action fragment=\(fragment) found=\(value as? Bool ?? false)")
+                }
+            case .failure(let error):
+                PerformanceLog.emit("[remark] navigation-js-error \(error.localizedDescription)")
+            }
+        }
+    }
+
     func openSearch() {
         runNavigationScript("if (window.remarkSearch) window.remarkSearch.open();")
     }
