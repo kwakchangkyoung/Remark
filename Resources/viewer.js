@@ -117,14 +117,24 @@
         wanted = wanted.normalize('NFC').toLowerCase();
         var used = {};
         var headings = document.querySelectorAll('#content h1,#content h2,#content h3,#content h4,#content h5,#content h6');
-        for (var index = 0; index < headings.length; index += 1) {
-            var heading = headings[index];
-            if (headingFragmentForText(heading.textContent, used) !== wanted) continue;
-            var top = heading.getBoundingClientRect().top + window.scrollY - 84;
-            window.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
-            return true;
+        var match = null;
+        for (var index = 0; index < headings.length && !match; index += 1) {
+            if (headingFragmentForText(headings[index].textContent, used) === wanted) match = headings[index];
         }
-        return false;
+        // 정확히 맞는 제목이 없으면 앞 번호("3.")와 끝 괄호("(세 서버 공통)")를 뺀 제목으로 다시 찾는다.
+        for (var looseIndex = 0; looseIndex < headings.length && !match; looseIndex += 1) {
+            if (headingFragmentForText(looseHeadingText(headings[looseIndex].textContent), {}) === wanted) match = headings[looseIndex];
+        }
+        if (!match) return false;
+        var top = match.getBoundingClientRect().top + window.scrollY - 84;
+        window.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
+        return true;
+    }
+
+    function looseHeadingText(text) {
+        return (text || '').trim()
+            .replace(/^\d+(\.\d+)*\.?\s+/, '')
+            .replace(/\s*\([^()]*\)$/, '');
     }
 
     window.remarkViewerScrollToFragment = scrollToHeadingFragment;
