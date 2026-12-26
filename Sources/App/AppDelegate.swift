@@ -28,6 +28,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.startUpdaterIfNeeded()
             }
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(1)) {
+            DefaultAppSupport.askOnceIfNeeded()
+        }
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -100,6 +103,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         updateItem.target = self
         applicationMenu.addItem(updateItem)
+        let defaultAppItem = NSMenuItem(
+            title: "Remark를 .md 기본 앱으로 설정",
+            action: #selector(setAsDefaultMarkdownApp(_:)),
+            keyEquivalent: ""
+        )
+        defaultAppItem.target = self
+        applicationMenu.addItem(defaultAppItem)
         applicationMenu.addItem(NSMenuItem.separator())
         applicationMenu.addItem(
             withTitle: "Remark 종료",
@@ -196,6 +206,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.environment["REMARK_UPDATE_CHECK_ON_LAUNCH"] != nil {
             updaterController.updater.checkForUpdatesInBackground()
         }
+    }
+
+    @objc private func setAsDefaultMarkdownApp(_ sender: Any?) {
+        DefaultAppSupport.setAsDefault(showSuccess: true)
     }
 
     @objc private func checkForUpdates(_ sender: Any?) {
