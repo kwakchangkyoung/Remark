@@ -69,6 +69,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, WKNavi
         self.renderTask = renderTask
         window.delegate = self
         window.contentView = webView
+        TitlebarDragView.install(over: webView, in: window)
         webView.alphaValue = 0
         webView.navigationDelegate = self
         webView.onDropMarkdown = { [weak self] url in
